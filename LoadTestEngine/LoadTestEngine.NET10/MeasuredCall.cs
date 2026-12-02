@@ -16,10 +16,10 @@ public static class MeasuredCall
     /// <param name="handler">The asynchronous operation to execute.</param>
     /// <returns>A value task representing completion of the handler and measurement recording.</returns>
     /// <remarks>
-    /// During warm-up or outside a measurement context, the handler runs without recording a measurement.
-    /// Calls with the same name are aggregated across workers and scenarios. Use stable, non-null, non-empty names of bounded cardinality, rather than dynamically generated identifiers.
-    /// Handler exceptions are recorded during measurement and rethrown to the caller. Await every call before the enclosing scenario returns; detached work is not supported.
-    /// The returned ValueTask is pooled: consume it once, either by awaiting it or by converting it to a Task once. Do not await it repeatedly or concurrently.
+    /// Measurements are grouped by name across workers and scenarios.
+    /// Executions outside a measurement context, including warm-up, are not recorded.
+    /// Handler exceptions are recorded during measurement and rethrown.
+    /// Await each call before the scenario completes.
     /// </remarks>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
     public static async ValueTask RunAsync([ConstantExpected] string name, Func<Task> handler)
@@ -61,10 +61,10 @@ public static class MeasuredCall
     /// <param name="handler">The asynchronous operation to execute.</param>
     /// <returns>A value task that returns the handler result.</returns>
     /// <remarks>
-    /// During warm-up or outside a measurement context, the handler runs without recording a measurement.
-    /// Calls with the same name are aggregated across workers and scenarios. Use stable, non-null, non-empty names of bounded cardinality, rather than dynamically generated identifiers.
-    /// Handler exceptions are recorded during measurement and rethrown to the caller. Await every call before the enclosing scenario returns; detached work is not supported.
-    /// The returned ValueTask is pooled: consume it once, either by awaiting it or by converting it to a Task once. Do not await it repeatedly or concurrently.
+    /// Measurements are grouped by name across workers and scenarios.
+    /// Executions outside a measurement context, including warm-up, are not recorded.
+    /// Handler exceptions are recorded during measurement and rethrown.
+    /// Await each call before the scenario completes.
     /// </remarks>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public static async ValueTask<T> RunAsync<T>([ConstantExpected] string name, Func<Task<T>> handler)

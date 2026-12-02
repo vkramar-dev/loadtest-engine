@@ -7,9 +7,9 @@ public static class LoadTestRunner
 {
     /// <summary>Reports warm-up and measurement progress, independently of console output.</summary>
     /// <remarks>
-    /// Notifications are normally sampled once per second, with a final notification after workers finish but before metrics processing and report generation.
-    /// Handlers run synchronously on the notifying thread; keep them short and unsubscribe when no longer needed. Subscriber exceptions are isolated and logged.
-    /// The sender is null. A completed notification does not indicate that report generation or cleanup has finished.
+    /// Notifications are normally sent once per second.
+    /// Handlers run synchronously; keep them short and unsubscribe when no longer needed.
+    /// The completed notification indicates that workers have finished, not that results are ready.
     /// </remarks>
     public static event EventHandler<LoadTestProgressEventArgs> ProgressChanged;
 
@@ -65,12 +65,13 @@ public static class LoadTestRunner
     /// <param name="cancellationToken">Token used to cancel scheduling and processing. It is not passed to scenario handlers; capture it in a handler or context if needed.</param>
     /// <returns>A task that returns the aggregated constant load results after processing and cleanup.</returns>
     /// <remarks>
-    /// Workers execute scenarios sequentially within each worker; actual concurrency depends on runtime scheduling and the workload.
-    /// Only one load test may run at a time; a machine-wide named mutex also prevents simultaneous runs by other instances of the engine.
-    /// Do not modify the supplied arrays during a run. Await all work started by a scenario, including measured calls; detached work is not supported.
-    /// Warm-up failures are not recorded. During measurement, handler exceptions are counted as failures and do not by themselves stop the test.
-    /// Operations completing at or after the measurement boundary are reported separately in the completion tail. Cancellation does not return a partial result.
-    /// Temporary measurement files are also removed during cleanup on a best-effort basis.
+    /// Workers execute scenarios concurrently using multithreaded and asynchronous execution.
+    /// Only one load test session may run at a time on the same machine.
+    /// Await all operations started within a scenario.
+    /// Warm-up executions are not recorded. Handler exceptions during measurement are recorded as failures without stopping the session.
+    /// Operations completing at or after the measurement boundary are reported in the completion tail.
+    /// Cancellation does not return partial results.
+    /// Temporary measurement files are removed on a best-effort basis.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required array or scenario entry is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A worker count, scenario count, or duration is outside its supported range.</exception>
@@ -190,16 +191,15 @@ public static class LoadTestRunner
     /// <param name="cancellationToken">Token used to cancel scheduling and processing. It is not passed to scenario handlers; capture it in a handler or context if needed.</param>
     /// <returns>A task that returns the individual step results after processing and cleanup.</returns>
     /// <remarks>
-    /// All scheduled workers can execute during the initial warm-up. During measurement, additional groups activate at each step boundary; previously activated workers remain active.
-    /// Worker counts and whole seconds are divided evenly using integer division; any remainder is assigned to the final step.
-    /// No stabilization interval is excluded. Each recorded operation is assigned to the step in which it starts (the final step also includes later starts of measured calls).
-    /// Operations completing at or after that step's end are included in its completion tail rather than its normal statistics.
-    /// Workers execute scenarios sequentially within each worker; actual concurrency depends on runtime scheduling and the workload.
-    /// Only one load test may run at a time; a machine-wide named mutex also prevents simultaneous runs by other instances of the engine.
-    /// Do not modify the supplied arrays during a run. Await all work started by a scenario, including measured calls; detached work is not supported.
-    /// Warm-up failures are not recorded. During measurement, handler exceptions are counted as failures and do not by themselves stop the test.
-    /// Cancellation does not return a partial result.
-    /// Temporary measurement files are also removed during cleanup on a best-effort basis.
+    /// All workers may participate in warm-up. During measurement, additional worker groups activate at each step and remain active.
+    /// Any remaining workers or seconds are assigned to the final step.
+    /// Operations are attributed to their starting step; completions at or after its end are reported in its completion tail.
+    /// Workers execute scenarios concurrently using multithreaded and asynchronous execution.
+    /// Only one load test session may run at a time on the same machine.
+    /// Await all operations started within a scenario.
+    /// Warm-up executions are not recorded. Handler exceptions during measurement are recorded as failures without stopping the session.
+    /// Cancellation does not return partial results.
+    /// Temporary measurement files are removed on a best-effort basis.
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required array or scenario entry is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A worker count, scenario count, step count, or duration is outside its supported range.</exception>
