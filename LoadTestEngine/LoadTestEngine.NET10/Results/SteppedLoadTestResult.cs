@@ -1,0 +1,169 @@
+﻿using System.Text;
+
+namespace LoadTestEngine.Results;
+
+/// <summary>
+/// Represents the configuration and collected results
+/// of a stepped load test.
+/// </summary>
+public sealed class SteppedLoadTestResult
+{
+    /// <summary>Gets the load generator environment snapshot.</summary>
+    public TestEnvironment Environment { get; init; }
+
+    /// <summary>Gets warnings affecting test reliability.</summary>
+    public IReadOnlyList<LoadTestWarning> Warnings { get; init; } = [];
+
+    /// <summary>Gets load generator diagnostics.</summary>
+    public EngineDiagnostics Engine { get; init; } = new();
+
+    /// <summary>Gets recorded GC pauses.</summary>
+    public IReadOnlyList<GCPause> GcPauses { get; init; } = [];
+
+    /// <summary>Gets the configured maximum worker count, not the observed concurrency.</summary>
+    public int WorkerCount { get; init; }
+
+    /// <summary>Gets the configured number of load steps.</summary>
+    public int StepCount { get; init; }
+
+    /// <summary>Gets the initial warm-up duration.</summary>
+    public TimeSpan WarmupDuration { get; init; }
+
+    /// <summary>Gets the total measurement duration of all load steps.</summary>
+    public TimeSpan MeasurementDuration { get; init; }
+
+    /// <summary>Gets elapsed time from the start of progress monitoring through result compilation, excluding initialization, final report output, and cleanup.</summary>
+    public TimeSpan ActualOverallDuration { get; init; }
+
+    /// <summary>Gets the metrics processing duration.</summary>
+    public TimeSpan MetricsProcessingDuration { get; init; }
+
+    /// <summary>Gets the UTC start time of the stepped load phase.</summary>
+    public DateTimeOffset MeasurementStartedAtUtc { get; init; }
+
+    /// <summary>Gets the individual load step results.</summary>
+    public IReadOnlyList<LoadTestStepResult> Steps { get; init; } = [];
+
+    /// <summary>Returns the comparative stepped load report.</summary>
+    public override string ToString() => FormatSummary(true);
+
+    internal string ToStringWithoutWarnings() => FormatSummary(false);
+
+    private string FormatSummary(bool includeWarnings)
+    {
+        StringBuilder sb = new();
+        sb.AppendLine();
+        sb.AppendLine(new string('-', 60));
+        sb.AppendLine("STEPPED LOAD TEST RESULTS:");
+        sb.AppendLine(new string('-', 60));
+        sb.AppendLine($"Maximum workers: {WorkerCount:N0} | Steps: {StepCount:N0} | Duration: {MeasurementDuration.TotalSeconds:N0} sec");
+
+        if (Steps.Count > 0)
+            AppendStatistics(sb, "OVERALL (latency in ms)",
+                Steps.Select(step => (step.WorkerCount, step.OverallStatistics)), true);
+
+        // Every step has the same scenario definitions in the same order.
+        // Use the index rather than the name, so duplicate names do not merge.
+        if (Steps.Count > 0)
+        {
+            for (int i = 0; i < Steps[0].Scenarios.Count; ++i)
+            {
+                var scenario = Steps[0].Scenarios[i];
+                int index = i;
+                AppendStatistics(sb, $"SCENARIO: {scenario.Name} (weight: {scenario.Weight}, latency in ms)",
+                    Steps.Select(step => (step.WorkerCount, step.Scenarios[index].Statistics)), false);
+            }
+        }
+
+        foreach (string name in Steps.SelectMany(step => step.MeasuredCalls)
+            .Where(c => c.Statistics.TotalCount > 0 || c.CompletionTail.TotalCount > 0)
+            .Select(c => c.Name).Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal))
+        {
+            AppendStatistics(sb, $"MEASURED CALL: {name} (latency in ms)",
+                Steps.Select(step => (step.WorkerCount, step.MeasuredCalls.FirstOrDefault(c => c.Name == name)?.Statistics)), false);
+        }
+
+        bool hasErrors = false;
+        foreach (var step in Steps)
+        {
+            void AppendError(string kind, string name, string phase, ErrorStatistics error)
+            {
+                if (!hasErrors)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("ERRORS BY STEP");
+                    hasErrors = true;
+                }
+                sb.AppendLine($"  {step.WorkerCount:N0} workers | {kind}: {name}{phase}: {ExceptionTypeNameFormatter.Format(error.ExceptionType)} ({error.Count:N0})");
+            }
+            foreach (var scenario in step.Scenarios)
+            {
+                foreach (var error in scenario.Statistics.Errors) AppendError("Scenario", scenario.Name, "", error);
+                foreach (var error in scenario.CompletionTail.Errors) AppendError("Scenario", scenario.Name, " (completion tail)", error);
+            }
+            foreach (var call in step.MeasuredCalls)
+            {
+                foreach (var error in call.Statistics.Errors) AppendError("Call", call.Name, "", error);
+                foreach (var error in call.CompletionTail.Errors) AppendError("Call", call.Name, " (completion tail)", error);
+            }
+        }
+
+        ResultFormatting.AppendGeneratorDiagnostics(sb, Engine, GcPauses, MeasurementDuration);
+        GCPauseReporting.AppendStepSummary(sb, this);
+
+        if (includeWarnings && Warnings.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("WARNINGS:");
+            foreach (var warning in Warnings)
+                sb.AppendLine($"  [{warning.DisplayCode}] {warning.Message}");
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    private static void AppendStatistics(StringBuilder sb, string title,
+        IEnumerable<(int Workers, ExecutionStatistics Statistics)> items, bool overall)
+    {
+        string[] headers = overall
+            ? ["Workers", "Count", "Failed", "RPS", "Mean", "P50", "P95", "P99", "P99.9"]
+            : ["Workers", "Count", "Failed", "RPS", "Mean", "P95", "P99"];
+        AppendTable(sb, title, headers, items.Select(item =>
+        {
+            ExecutionStatistics stats = item.Statistics ?? new();
+            LatencyStatistics latency = stats.Latency ?? new();
+            string mean = latency.MeanNanoseconds is double ns
+                ? FormatMilliseconds(ns / 1_000_000.0) : FormatLatency(latency.Mean);
+            string[] row = [item.Workers.ToString("N0"), stats.TotalCount.ToString("N0"),
+                stats.FailedCount.ToString("N0"), stats.Throughput.Mean.ToString("N2"), mean,
+                .. (overall ? new[] { FormatLatency(latency.P50) } : Array.Empty<string>()),
+                FormatLatency(latency.P95), FormatLatency(latency.P99),
+                .. (overall ? new[] { FormatLatency(latency.P999) } : Array.Empty<string>())];
+            return row;
+        }));
+    }
+
+    private static string FormatLatency(TimeSpan? value) => value.HasValue
+        ? FormatMilliseconds(value.Value.TotalMilliseconds) : "n/a";
+
+    private static string FormatMilliseconds(double value)
+    {
+        string formatted = value.ToString("N3");
+        return value > 0 && formatted == 0d.ToString("N3") ? "< 0.001" : formatted;
+    }
+
+    private static void AppendTable(StringBuilder sb, string title, string[] headers,
+        IEnumerable<string[]> source)
+    {
+        string[][] rows = source.ToArray();
+        int[] widths = headers.Select(h => h.Length).ToArray();
+        foreach (var row in rows)
+            for (int i = 0; i < widths.Length; ++i)
+                widths[i] = Math.Max(widths[i], row[i].Length);
+        sb.AppendLine();
+        sb.AppendLine(title);
+        sb.AppendLine(string.Join("  ", headers.Select((h, i) => h.PadLeft(widths[i]))));
+        sb.AppendLine(new string('-', widths.Sum() + 2 * (widths.Length - 1)));
+        foreach (var row in rows)
+            sb.AppendLine(string.Join("  ", row.Select((v, i) => v.PadLeft(widths[i]))));
+    }
+}
