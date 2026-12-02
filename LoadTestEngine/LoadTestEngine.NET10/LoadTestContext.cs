@@ -20,6 +20,8 @@ internal static class GlobalState
 
     private static Mutex InstanceMutex;
 
+    // Scenarios can be created before a session and reused in later sessions.
+    // Share the ID sequence with measured calls and do not reset it between sessions.
     private static int IdCounter;
 
     private static int State;
@@ -32,6 +34,8 @@ internal static class GlobalState
 
         try
         {
+            // Use the lifetime of the named handle, not thread ownership.
+            // Competing sessions would distort each other's performance measurements.
             Mutex mutex = new(
                 false,
                 MutexName,
@@ -156,6 +160,7 @@ internal sealed class LoadTestContext<T>
             }
         }
 
+        // Cap collector memory and segment-file fan-out independently of worker count.
         int amount = Math.Min(WorkerCount, GlobalState.MaxCollectors);
         Collectors = new MetricsCollector[amount];
         for (int i = 0; i < amount; ++i)
@@ -227,6 +232,7 @@ internal sealed class LoadTestContext<T>
         }
 
         DirectoryInfo appDir = Directory.CreateDirectory(workingDirectory);
+        // Recover disk space left behind by an interrupted or crashed session.
         foreach (FileInfo file in appDir.GetFiles("load_test_*_*.bin"))
             file.Delete();
 
@@ -334,7 +340,7 @@ internal sealed class LoadTestContext<T>
         try
         {
             // Completion is an explicit operation: Dispose only releases resources.
-            // Every worker's final partial buffer is persisted before processing.
+            // Every collector's final partial buffer is persisted before processing.
             foreach (MetricsCollector collector in Collectors)
                 collector.Complete();
 
@@ -564,6 +570,7 @@ internal sealed class LoadTestContext<T>
         for (int step = 0, delay = 0; step < stepCount; ++step, delay += oneStepSeconds)
         {
             int start = step * oneStep;
+            // Assign leftover workers to the final step, matching the result aggregation.
             int end = step == stepCount - 1
                 ? workerCount
                 : start + oneStep;

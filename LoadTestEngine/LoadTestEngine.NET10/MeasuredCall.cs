@@ -11,6 +11,7 @@ public static class MeasuredCall
             .OrderBy(x => x.Key, StringComparer.Ordinal)
             .ToArray();
 
+    // Reuse async state-machine storage on the frequently executed measurement path.
     /// <summary>Executes and measures an asynchronous operation.</summary>
     /// <param name="name">Stable name used to group measurements.</param>
     /// <param name="handler">The asynchronous operation to execute.</param>
@@ -31,6 +32,7 @@ public static class MeasuredCall
             return;
         }
 
+        // Resolve names before starting the timer to exclude registration overhead.
         int callId = GlobalState.MeasuredCallIds.GetOrAdd(
             name, static _ => GlobalState.AllocateId());
 
@@ -75,6 +77,7 @@ public static class MeasuredCall
             return await handler();
         }
 
+        // Resolve names before starting the timer to exclude registration overhead.
         int callId = GlobalState.MeasuredCallIds.GetOrAdd(
             name, static _ => GlobalState.AllocateId());
 

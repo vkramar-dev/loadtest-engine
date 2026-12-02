@@ -9,6 +9,7 @@ unsafe internal sealed class MetricsCollector : IDisposable
 
     internal const int Capacity = 100_000;
     internal static readonly AsyncLocal<MetricsCollector> Current = new();
+    // Native buffers avoid allocating managed objects for individual measurements.
     Measurement* _activeBuffer = null;
     Measurement* _spareBuffer = null;
     volatile int _segmentCount = 0;
@@ -45,6 +46,8 @@ unsafe internal sealed class MetricsCollector : IDisposable
 
     public void AddMeasurement(ref Measurement measurement)
     {
+        // Shared by multiple workers and nested calls. Check completion under
+        // the same lock used to prevent writes during buffer release.
         lock (_lock)
         {
             if (_completed)
@@ -112,6 +115,8 @@ unsafe internal sealed class MetricsCollector : IDisposable
             _maxBufferBlockingTicks = Math.Max(_maxBufferBlockingTicks, elapsedTicks);
         }
 
+        // The background writer owns the old buffer until the write finishes.
+        // Synchronous disk I/O runs on a dedicated long-running task.
         _pendingSpill = Task.Factory.StartNew(() =>
         {
             string backupFileName = Path.Combine(
@@ -167,7 +172,7 @@ unsafe internal sealed class MetricsCollector : IDisposable
     // Calculated once at completion; no additional work on the hot path.
     internal long CompletedMeasurementCount { get; private set; }
 
-    // Explicit business operation: preserve the last partially-filled buffer.
+    // Persist the last partially-filled buffer; disposal alone does not save it.
     // Called after all workers stop, and before MetricsProcessor / Dispose.
     internal void Complete()
     {
@@ -231,6 +236,7 @@ unsafe internal sealed class MetricsCollector : IDisposable
 
     private void ReleaseBuffers()
     {
+        // Close the write path before waiting for the spill and freeing memory.
         lock (_lock)
         {
             _completed = true;

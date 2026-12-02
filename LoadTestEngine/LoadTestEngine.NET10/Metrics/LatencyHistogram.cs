@@ -61,6 +61,7 @@ internal sealed class LatencyHistogram
             _counts[index] += count;
             return;
         }
+        // Stepped tests can have many distributions; allocate only the pages that receive samples.
         _pages ??= new long[(BucketCount + PageSize - 1) / PageSize][];
         long[] page = _pages[index >> PageBits] ??= new long[PageSize];
         page[index & (PageSize - 1)] += count;

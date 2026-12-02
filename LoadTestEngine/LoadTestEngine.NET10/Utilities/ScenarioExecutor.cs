@@ -27,6 +27,7 @@ internal static class ScenarioExecutor
     {
         long start = Stopwatch.GetTimestamp();
 
+        // Capture user exceptions as results so a failed execution does not end the worker.
         Exception error = await scenario.ExecuteSafeAsync(context);
 
         long completionTimestamp = Stopwatch.GetTimestamp();
@@ -39,7 +40,7 @@ internal static class ScenarioExecutor
         else
             collector.AddMeasurementWithError(ref newMeasurement, error.GetType().FullName ?? error.GetType().Name);
 
-        // Count finished user executions only, not internal Performance Blocking samples.
+        // Progress counts scenario completions within the window, not measured calls or tail.
         collector.RecordScenarioCompletion(error != null, completionTimestamp < measurementEndTimestamp);
     }
 }

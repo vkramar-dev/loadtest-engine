@@ -83,6 +83,7 @@ internal static class MetricsProcessor
         for (int i = 0; i < scenarioStats.Length; ++i)
         {
             ScenarioAccumulator scenario = scenarioStats[i];
+            // Overall statistics include scenario executions only; nested calls would double-count work.
             overall.MergeFrom(scenario.Normal);
             overallTail.MergeFrom(scenario.Tail);
 
@@ -122,6 +123,7 @@ internal static class MetricsProcessor
         int stepCount, int workerCount, DateTimeOffset startedAtUtc,
         CancellationToken cancellationToken, ConsoleStageProgress progress = null)
     {
+        // Match the worker activation schedule, including remainders in the final step.
         int stepSeconds = durationSeconds / stepCount;
         int stepWorkers = workerCount / stepCount;
         var calls = MeasuredCall.GetRegisteredCalls();
@@ -211,6 +213,7 @@ internal static class MetricsProcessor
             for (int i = 0; i < scenarios.Length; ++i)
             {
                 var item = _scenarios[i];
+                // Merge scenarios only, keeping measured-call statistics independent.
                 overall.MergeFrom(item.Normal);
                 tail.MergeFrom(item.Tail);
                 scenarios[i] = new ScenarioResult
@@ -334,6 +337,8 @@ internal static class MetricsProcessor
             if (errorType == "Performance Blocking")
                 continue;
 
+            // Attribute stepped measurements by start time, not completion time.
+            // Clamp late measured-call starts to the final step.
             if (steps != null)
             {
                 int index = (int)Math.Min(steps.Length - 1,
@@ -345,6 +350,7 @@ internal static class MetricsProcessor
             if (!byId.TryGetValue(measurement.ScenarioId, out ScenarioAccumulator scenario))
                 throw new InvalidDataException($"Unknown scenario ID {measurement.ScenarioId}.");
 
+            // Keep late completions out of normal throughput and latency statistics.
             StatisticsAccumulator destination = finishedAt < measurementEnd
                 ? scenario.Normal : scenario.Tail;
 
@@ -469,6 +475,7 @@ internal static class MetricsProcessor
             _success += other._success;
             _failed += other._failed;
             _sumLatencyTicks += other._sumLatencyTicks;
+            // Merge raw bucket counts so overall percentiles are not averages of percentiles.
             _histogram.MergeFrom(other._histogram);
 
             foreach (SampleEntry sample in other._fastest) InsertFastest(sample);
@@ -517,6 +524,7 @@ internal static class MetricsProcessor
             {
                 SecondBucket bucket = _timeline[i];
                 long count = bucket.SuccessCount + bucket.FailedCount;
+                // Include idle seconds when calculating minimum throughput.
                 min = Math.Min(min, count);
                 max = Math.Max(max, count);
                 timeline[i] = new SecondStatistics

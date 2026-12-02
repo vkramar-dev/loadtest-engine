@@ -119,6 +119,7 @@ public static class LoadTestRunner
                 T context = workerContexts[i];
                 var iterator = ctx.ScenarioSchedule.GetIterator();
 
+                // Warm-up runs without a bound collector, so nested calls are not measured.
                 while (!ct.IsCancellationRequested)
                 {
                     if (Stopwatch.GetTimestamp() >= measurementStartTimestamp)
@@ -128,6 +129,8 @@ public static class LoadTestRunner
                     await scenario.ExecuteSafeAsync(context);
                 }
 
+                // Distribute workers across the bounded collector pool. AsyncLocal
+                // lets nested measured calls use the same collector across awaits.
                 MetricsCollector currentCollector = ctx.Collectors[i % GlobalState.MaxCollectors];
                 MetricsCollector.Current.Value = currentCollector;
 
@@ -141,8 +144,8 @@ public static class LoadTestRunner
                 }
             });
 
-            // Workers are finished. A completion after the configured measurement
-            // end is stored in CompletionTail, not the normal statistics.
+            // All in-flight scenarios have finished. The metrics processor
+            // separates late completions from normal statistics.
             await ctx.ProgressMonitor.CompleteAsync();
 
             ctx.ProgressMonitor = null; // CompleteAsync already disposed its timer.
@@ -251,6 +254,7 @@ public static class LoadTestRunner
                 T context = workerContexts[i];
                 var iterator = ctx.ScenarioSchedule.GetIterator();
 
+                // Warm-up runs without a bound collector, so nested calls are not measured.
                 while (!ct.IsCancellationRequested)
                 {
                     if (Stopwatch.GetTimestamp() >= measurementStartTimestamp)
@@ -260,9 +264,13 @@ public static class LoadTestRunner
                     await scenario.ExecuteSafeAsync(context);
                 }
 
+                // Distribute workers across the bounded collector pool. AsyncLocal
+                // lets nested measured calls use the same collector across awaits.
                 MetricsCollector currentCollector = ctx.Collectors[i % GlobalState.MaxCollectors];
                 MetricsCollector.Current.Value = currentCollector;
 
+                // Anchor activation to the common measurement clock, not the end of
+                // this worker's warm-up, which may have overrun the boundary.
                 long activationTimestamp = measurementStartTimestamp + delays[i] * Stopwatch.Frequency;
                 long remainingTicks = activationTimestamp - Stopwatch.GetTimestamp();
 
@@ -283,8 +291,8 @@ public static class LoadTestRunner
                 }
             });
 
-            // Workers are finished. A completion after the configured measurement
-            // end is stored in CompletionTail, not the normal statistics.
+            // All in-flight scenarios have finished. The metrics processor
+            // separates late completions from normal statistics.
             await ctx.ProgressMonitor.CompleteAsync();
 
             ctx.ProgressMonitor = null; // CompleteAsync already disposed its timer.

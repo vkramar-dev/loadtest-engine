@@ -24,6 +24,8 @@ internal sealed class WeightedScheduleBuilder<T>
 
     private TestScenario<T> SelectNext()
     {
+        // Prefer the largest remaining fraction of a scenario's quota.
+        // This interleaves weighted executions throughout the cycle.
         ScheduleSlot<T> max = _items[0];
         for (int i = 1; i < _items.Length; ++i)
         {

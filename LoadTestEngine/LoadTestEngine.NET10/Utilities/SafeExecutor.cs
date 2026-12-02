@@ -8,6 +8,7 @@ internal static class SafeExecutor
         {
             action();
         }
+        // Best-effort resource release must not propagate an exception from a finalizer.
         catch
         {
         }

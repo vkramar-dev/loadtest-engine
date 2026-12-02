@@ -90,6 +90,7 @@ internal sealed class GCPauseCollector : EventListener
                     break;
                 }
 
+            // Measure execution suspension, not the full duration of a background GC.
             case 3: // GCRestartEEEnd_V1
                 {
                     lock (_sync)
