@@ -119,7 +119,7 @@ public class MeasuredCallReportTests
                 }
                 catch (InvalidOperationException) { }
             });
-            var result = await LoadTestRunner.RunAsync([0], 0, 1, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1, [scenario],
                 workingDirectory: directory.FullName, consoleOutput: false);
             string html = File.ReadAllText(Assert.Single(directory.GetFiles("*.html")).FullName);
             using var json = ReadData(html);

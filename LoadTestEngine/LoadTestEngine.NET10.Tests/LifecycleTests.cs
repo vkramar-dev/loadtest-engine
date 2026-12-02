@@ -19,7 +19,7 @@ public class LifecycleTests
             for (int run = 0; run < 3; ++run)
             {
                 executions = 0;
-                var result = await LoadTestRunner.RunAsync([0], 0, 1, [scenario],
+                var result = await LoadTestRunner.RunLoadAsync([0], 0, 1, [scenario],
                     directory.FullName, consoleOutput: false, generateHtmlReport: true);
                 long accounted = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
                 
@@ -35,7 +35,7 @@ public class LifecycleTests
     {
         var directory = IndependentSupport.Temp("cancel");
         using var cts = new CancellationTokenSource();
-        var running = LoadTestRunner.RunAsync([0, 1], 10, 10,
+        var running = LoadTestRunner.RunLoadAsync([0, 1], 10, 10,
             [new TestScenario<int>("cancel", 1, _ => Task.Delay(30))],
             directory.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token);
         try
@@ -49,7 +49,7 @@ public class LifecycleTests
             GlobalState.ReleaseState();
 
             int executions = 0;
-            var followUp = await LoadTestRunner.RunAsync([0], 0, 1,
+            var followUp = await LoadTestRunner.RunLoadAsync([0], 0, 1,
                 [new TestScenario<int>("after-cancel", 1, _ =>
                 {
                     Interlocked.Increment(ref executions);
@@ -79,13 +79,13 @@ public class LifecycleTests
             await Task.Delay(10);
         });
 
-        var running = LoadTestRunner.RunAsync([0, 1], 0, 2, [scenario],
+        var running = LoadTestRunner.RunLoadAsync([0, 1], 0, 2, [scenario],
             directory.FullName, consoleOutput: false, generateHtmlReport: false);
         try
         {
             await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Exception error = await Record.ExceptionAsync(() =>
-                LoadTestRunner.RunAsync(1, 0, 1, _ => Task.CompletedTask,
+                LoadTestRunner.RunLoadAsync(1, 0, 1, _ => Task.CompletedTask,
                     directory.FullName, consoleOutput: false, generateHtmlReport: false));
             Assert.IsType<InvalidOperationException>(error);
 
@@ -104,7 +104,7 @@ public class LifecycleTests
         LoadTestRunner.ProgressChanged += handler;
         try
         {
-            var result = await LoadTestRunner.RunAsync([0], 0, 1,
+            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1,
                 [new TestScenario<int>("subscriber", 1, _ =>
                 {
                     Interlocked.Increment(ref executions);
@@ -129,7 +129,7 @@ public class LifecycleTests
         Console.SetOut(new ThrowingTextWriter());
         try
         {
-            var result = await LoadTestRunner.RunAsync([0], 0, 1,
+            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1,
                 [new TestScenario<int>("console", 1, _ =>
                 {
                     Interlocked.Increment(ref executions);
@@ -157,7 +157,7 @@ public class LifecycleTests
         int executions = 0;
         try
         {
-            var result = await LoadTestRunner.RunAsync(1, 0, 1, _ =>
+            var result = await LoadTestRunner.RunLoadAsync(1, 0, 1, _ =>
             {
                 Interlocked.Increment(ref executions);
                 return Task.CompletedTask;
@@ -193,7 +193,7 @@ public class LifecycleTests
         int executions = 0;
         try
         {
-            var result = await LoadTestRunner.RunAsync([0], 0, 1,
+            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1,
                 [new TestScenario<int>("relative", 1, _ =>
                 {
                     Interlocked.Increment(ref executions);
@@ -224,7 +224,7 @@ public class LifecycleTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync([0, 1, 2, 3], 0, 1, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync([0, 1, 2, 3], 0, 1, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             Assert.Equal(executions, IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
             Assert.True(executions >= 4);

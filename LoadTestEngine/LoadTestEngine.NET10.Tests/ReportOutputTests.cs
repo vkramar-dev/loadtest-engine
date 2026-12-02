@@ -14,10 +14,10 @@ public class ReportOutputTests
         {
             TestHandler<int> handler = _ => Task.Delay(5);
             LoadTestResult result = useSimpleOverload
-                ? await LoadTestRunner.RunAsync(1, 0, 1, handler,
+                ? await LoadTestRunner.RunLoadAsync(1, 0, 1, handler,
                     workingDirectory: directory.FullName, consoleOutput: false,
                     generateHtmlReport: false)
-                : await LoadTestRunner.RunAsync(new[] { 0 }, 0, 1,
+                : await LoadTestRunner.RunLoadAsync(new[] { 0 }, 0, 1,
                     [new TestScenario<int>("no-report", 1, handler)],
                     workingDirectory: directory.FullName, consoleOutput: false,
                     generateHtmlReport: false);

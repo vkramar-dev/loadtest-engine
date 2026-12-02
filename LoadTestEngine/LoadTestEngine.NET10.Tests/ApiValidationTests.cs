@@ -8,14 +8,14 @@ public class ApiValidationTests
     public async Task Null_context_array_is_rejected_and_releases_the_run_lock()
     {
         await IndependentSupport.RejectAndRelease<ArgumentNullException>(() =>
-            LoadTestRunner.RunAsync<int>(null, 0, 1, [Scenario()], consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync<int>(null, 0, 1, [Scenario()], consoleOutput: false, generateHtmlReport: false));
     }
 
     [Fact]
     public async Task Empty_context_array_is_rejected_and_releases_the_run_lock()
     {
         await IndependentSupport.RejectAndRelease<ArgumentOutOfRangeException>(() =>
-            LoadTestRunner.RunAsync(Array.Empty<int>(), 0, 1, [Scenario()], consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync(Array.Empty<int>(), 0, 1, [Scenario()], consoleOutput: false, generateHtmlReport: false));
     }
 
     [Fact]
@@ -25,7 +25,7 @@ public class ApiValidationTests
         try
         {
             await IndependentSupport.RejectAndRelease<ArgumentOutOfRangeException>(() =>
-                LoadTestRunner.RunAsync(new int[3_000_001], 0, 1, [Scenario()],
+                LoadTestRunner.RunLoadAsync(new int[3_000_001], 0, 1, [Scenario()],
                     dir.FullName, consoleOutput: false, generateHtmlReport: false));
         }
         finally { dir.Delete(true); }
@@ -37,7 +37,7 @@ public class ApiValidationTests
     public async Task Warmup_outside_zero_to_one_hour_is_rejected(int warmup)
     {
         await IndependentSupport.RejectAndRelease<ArgumentOutOfRangeException>(() =>
-            LoadTestRunner.RunAsync([0], warmup, 1, [Scenario()], consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync([0], warmup, 1, [Scenario()], consoleOutput: false, generateHtmlReport: false));
     }
 
     [Theory]
@@ -46,21 +46,21 @@ public class ApiValidationTests
     public async Task Duration_outside_one_second_to_one_day_is_rejected(int duration)
     {
         await IndependentSupport.RejectAndRelease<ArgumentOutOfRangeException>(() =>
-            LoadTestRunner.RunAsync([0], 0, duration, [Scenario()], consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync([0], 0, duration, [Scenario()], consoleOutput: false, generateHtmlReport: false));
     }
 
     [Fact]
     public async Task Null_scenario_array_is_rejected()
     {
         await IndependentSupport.RejectAndRelease<ArgumentNullException>(() =>
-            LoadTestRunner.RunAsync<int>([0], 0, 1, null, consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync<int>([0], 0, 1, null, consoleOutput: false, generateHtmlReport: false));
     }
 
     [Fact]
     public async Task Empty_scenario_array_is_rejected()
     {
         await IndependentSupport.RejectAndRelease<ArgumentException>(() =>
-            LoadTestRunner.RunAsync([0], 0, 1, Array.Empty<TestScenario<int>>(),
+            LoadTestRunner.RunLoadAsync([0], 0, 1, Array.Empty<TestScenario<int>>(),
                 consoleOutput: false, generateHtmlReport: false));
     }
 
@@ -68,7 +68,7 @@ public class ApiValidationTests
     public async Task Null_scenario_element_is_rejected()
     {
         await IndependentSupport.RejectAndRelease<ArgumentNullException>(() =>
-            LoadTestRunner.RunAsync([0], 0, 1, new TestScenario<int>[] { null },
+            LoadTestRunner.RunLoadAsync([0], 0, 1, new TestScenario<int>[] { null },
                 consoleOutput: false, generateHtmlReport: false));
     }
 
@@ -79,7 +79,7 @@ public class ApiValidationTests
             .Select(i => new TestScenario<int>("s" + i, 1, _ => Task.CompletedTask))
             .ToArray();
         await IndependentSupport.RejectAndRelease<ArgumentOutOfRangeException>(() =>
-            LoadTestRunner.RunAsync([0], 0, 1, scenarios, consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync([0], 0, 1, scenarios, consoleOutput: false, generateHtmlReport: false));
     }
 
     [Fact]
@@ -91,7 +91,7 @@ public class ApiValidationTests
             new("Same", 2, _ => Task.CompletedTask)
         ];
         await IndependentSupport.RejectAndRelease<DuplicateNameException>(() =>
-            LoadTestRunner.RunAsync([0], 0, 1, scenarios, consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync([0], 0, 1, scenarios, consoleOutput: false, generateHtmlReport: false));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public class ApiValidationTests
                 new("Alpha", 1, _ => Task.CompletedTask),
                 new("alpha", 1, _ => Task.CompletedTask)
             ];
-            var result = await LoadTestRunner.RunAsync([0], 0, 1, scenarios,
+            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1, scenarios,
                 dir.FullName, consoleOutput: false, generateHtmlReport: false);
             Assert.Equal(2, result.Scenarios.Count);
             Assert.True(IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail) > 0);
@@ -119,23 +119,23 @@ public class ApiValidationTests
     public async Task Blank_working_directory_is_rejected(string directory)
     {
         await IndependentSupport.RejectAndRelease<ArgumentException>(() =>
-            LoadTestRunner.RunAsync([0], 0, 1, [Scenario()], directory, consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync([0], 0, 1, [Scenario()], directory, consoleOutput: false, generateHtmlReport: false));
     }
 
     [Fact]
     public async Task Simple_overload_rejects_a_non_positive_worker_count()
     {
         await IndependentSupport.RejectAndRelease<ArgumentOutOfRangeException>(() =>
-            LoadTestRunner.RunAsync(0, 0, 1, _ => Task.CompletedTask, consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync(0, 0, 1, _ => Task.CompletedTask, consoleOutput: false, generateHtmlReport: false));
         await IndependentSupport.RejectAndRelease<ArgumentOutOfRangeException>(() =>
-            LoadTestRunner.RunAsync(-3, 0, 1, _ => Task.CompletedTask, consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync(-3, 0, 1, _ => Task.CompletedTask, consoleOutput: false, generateHtmlReport: false));
     }
 
     [Fact]
     public async Task Simple_overload_rejects_a_null_handler_without_sticking_the_lock()
     {
         await IndependentSupport.RejectAndRelease<ArgumentNullException>(() =>
-            LoadTestRunner.RunAsync(1, 0, 1, null, consoleOutput: false, generateHtmlReport: false));
+            LoadTestRunner.RunLoadAsync(1, 0, 1, null, consoleOutput: false, generateHtmlReport: false));
     }
 
     [Theory]
@@ -192,7 +192,7 @@ public class ApiValidationTests
         try
         {
             Exception error = await Record.ExceptionAsync(() =>
-                LoadTestRunner.RunAsync([0], 0, 1, [Scenario()],
+                LoadTestRunner.RunLoadAsync([0], 0, 1, [Scenario()],
                     dir.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token));
             Assert.IsAssignableFrom<OperationCanceledException>(error);
             GlobalState.CaptureState();

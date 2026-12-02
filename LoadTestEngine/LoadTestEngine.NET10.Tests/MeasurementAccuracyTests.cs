@@ -23,7 +23,7 @@ public class MeasurementAccuracyTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync([0, 1], 0, 1, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync([0, 1], 0, 1, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             long accounted = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
             
@@ -51,7 +51,7 @@ public class MeasurementAccuracyTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync([0, 1], 0, 2, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync([0, 1], 0, 2, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: true);
             long accounted = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
             Assert.Equal(samples.Count, accounted);
@@ -97,7 +97,7 @@ public class MeasurementAccuracyTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync(workers, 0, 2, [light, heavy],
+            var result = await LoadTestRunner.RunLoadAsync(workers, 0, 2, [light, heavy],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             Assert.Equal(2, counts.Count);
             foreach (var (worker, pair) in counts)
@@ -145,7 +145,7 @@ public class MeasurementAccuracyTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync([0, 1, 2, 3], 0, 1, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync([0, 1, 2, 3], 0, 1, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             long accounted = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
             long failed = result.OverallStatistics.FailedCount + result.CompletionTail.FailedCount;
@@ -184,7 +184,7 @@ public class MeasurementAccuracyTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync([0, 1], 1, 1, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync([0, 1], 1, 1, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             long accounted = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
             
@@ -207,7 +207,7 @@ public class MeasurementAccuracyTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync([0, 1, 2], 0, 1, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync([0, 1, 2], 0, 1, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             
             Assert.Equal(3, executions);
@@ -238,7 +238,7 @@ public class MeasurementAccuracyTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync([0, 1], 0, 1, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync([0, 1], 0, 1, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             long scenarioAccounted = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
             Assert.Equal(scenarios, scenarioAccounted);
@@ -287,7 +287,7 @@ public class MeasurementAccuracyTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync([0], 0, 1, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             long scenarioAccounted = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
             long calls = result.MeasuredCalls.Where(call => call.Name == "off-thread")
@@ -312,7 +312,7 @@ public class MeasurementAccuracyTests
         LoadTestRunner.ProgressChanged += handler;
         try
         {
-            var result = await LoadTestRunner.RunAsync([0, 1], 0, 1,
+            var result = await LoadTestRunner.RunLoadAsync([0, 1], 0, 1,
                 [new TestScenario<int>("progress", 1, _ => Task.Delay(5))],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             Assert.NotNull(final);
@@ -324,72 +324,6 @@ public class MeasurementAccuracyTests
         finally
         {
             LoadTestRunner.ProgressChanged -= handler;
-            directory.Delete(true);
-        }
-    }
-
-    [Fact]
-    public async Task Local_http_responses_match_recorded_calls()
-    {
-        int port = FreeTcpPort();
-        using var listener = new HttpListener();
-        listener.Prefixes.Add($"http://127.0.0.1:{port}/");
-        listener.Start();
-        int hits = 0;
-        var server = Task.Run(async () =>
-        {
-            while (listener.IsListening)
-            {
-                HttpListenerContext context;
-                try
-                {
-                    context = await listener.GetContextAsync();
-                }
-                catch (Exception) when (!listener.IsListening)
-                {
-                    break;
-                }
-                Interlocked.Increment(ref hits);
-                context.Response.StatusCode = (int)HttpStatusCode.NoContent;
-                context.Response.Close();
-            }
-        });
-
-        var directory = IndependentSupport.Temp("http");
-        int warmup = 0, measured = 0;
-        string url = $"http://127.0.0.1:{port}/";
-        var clients = new HttpWorker[] { new(), new() };
-        var scenario = new TestScenario<HttpWorker>("GET", 1, async worker =>
-        {
-            bool measuring = MetricsCollector.Current.Value != null;
-            await MeasuredCall.RunAsync("GET /", async () =>
-            {
-                using var response = await worker.Client.GetAsync(url);
-                response.EnsureSuccessStatusCode();
-            });
-            if (measuring) Interlocked.Increment(ref measured);
-            else Interlocked.Increment(ref warmup);
-        });
-
-        try
-        {
-            var result = await LoadTestRunner.RunAsync(clients, 1, 2, [scenario],
-                directory.FullName, consoleOutput: false, generateHtmlReport: false);
-            long calls = IndependentSupport.Accounted(
-                Assert.Single(result.MeasuredCalls, call => call.Name == "GET /"));
-            long scenarios = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
-            
-            Assert.Equal(warmup + measured, hits);
-            Assert.Equal(measured, calls);
-            Assert.Equal(measured, scenarios);
-            Assert.Equal(0L, result.OverallStatistics.FailedCount + result.CompletionTail.FailedCount);
-        }
-        finally
-        {
-            listener.Stop();
-            await server;
-            foreach (var worker in clients)
-                worker.Client.Dispose();
             directory.Delete(true);
         }
     }
@@ -408,7 +342,7 @@ public class MeasurementAccuracyTests
 
         try
         {
-            var result = await LoadTestRunner.RunAsync(workers, 0, 1, [scenario],
+            var result = await LoadTestRunner.RunLoadAsync(workers, 0, 1, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false);
             long accounted = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
             

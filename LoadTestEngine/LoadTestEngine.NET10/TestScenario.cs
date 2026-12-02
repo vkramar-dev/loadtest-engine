@@ -1,8 +1,8 @@
 ﻿namespace LoadTestEngine;
 
 /// <summary>Defines a named, weighted scenario executed by load test workers.</summary>
-/// <typeparam name="T">The type of the worker context.</typeparam>
-public sealed class TestScenario<T>
+/// <typeparam name="TWorkerContext">The type of the worker context.</typeparam>
+public sealed class TestScenario<TWorkerContext>
 {
     /// <summary>Initializes a test scenario.</summary>
     /// <param name="name">Non-empty scenario name of at most 100 characters; must be unique within a run.</param>
@@ -11,7 +11,7 @@ public sealed class TestScenario<T>
     /// <exception cref="ArgumentNullException">The name or handler is null.</exception>
     /// <exception cref="ArgumentException">The name is empty.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The name exceeds 100 characters or the weight is outside the supported range.</exception>
-    public TestScenario(string name, int weight, TestHandler<T> handler)
+    public TestScenario(string name, int weight, TestHandler<TWorkerContext> handler)
     {
         ArgumentOutOfRangeException.ThrowIfNullOrEmpty(name, nameof(name));
         ArgumentOutOfRangeException.ThrowIfGreaterThan(name.Length, 100, nameof(name));
@@ -36,5 +36,5 @@ public sealed class TestScenario<T>
     public int Weight { get; }
 
     /// <summary>Gets the asynchronous scenario handler.</summary>
-    public TestHandler<T> Handler { get; }
+    public TestHandler<TWorkerContext> Handler { get; }
 }

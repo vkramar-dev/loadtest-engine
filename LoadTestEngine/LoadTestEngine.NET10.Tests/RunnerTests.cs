@@ -22,7 +22,7 @@ public class RunnerTests
         Console.SetOut(captured);
         try
         {
-            var report = await LoadTestRunner.RunAsync(new[] { 0 }, 0, 1, [scenario],
+            var report = await LoadTestRunner.RunLoadAsync(new[] { 0 }, 0, 1, [scenario],
                 workingDirectory: directory.FullName, consoleOutput: true);
             var outer = Assert.Single(report.Scenarios);
             var inner = Assert.Single(report.MeasuredCalls, c => c.Name == callName);
@@ -92,7 +92,7 @@ public class RunnerTests
         DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-contexts-");
         try
         {
-            var report = await LoadTestRunner.RunAsync(contexts, 1, 1, scenarios,
+            var report = await LoadTestRunner.RunLoadAsync(contexts, 1, 1, scenarios,
                 workingDirectory: directory.FullName, consoleOutput: false);
             Assert.Equal(contexts.Length, report.WorkerCount);
             Assert.All(contexts, context =>
@@ -128,7 +128,7 @@ public class RunnerTests
 
         try
         {
-            var report = await LoadTestRunner.RunAsync<int>(contexts, 0, 1, scenarios,
+            var report = await LoadTestRunner.RunLoadAsync<int>(contexts, 0, 1, scenarios,
                 workingDirectory: directory.FullName, consoleOutput: false);
 
             Assert.Equal(contexts, received.Keys.OrderBy(value => value).ToArray());
@@ -146,7 +146,7 @@ public class RunnerTests
         TestScenario<int>[] scenarios = [new("Test Scenario", 1, _ => Task.CompletedTask)];
 
         await Assert.ThrowsAsync<ArgumentNullException>(() =>
-            LoadTestRunner.RunAsync<int>(null, 0, 1, scenarios, consoleOutput: false));
+            LoadTestRunner.RunLoadAsync<int>(null, 0, 1, scenarios, consoleOutput: false));
     }
 
     [Fact]
@@ -155,7 +155,7 @@ public class RunnerTests
         TestScenario<int>[] scenarios = [new("Test Scenario", 1, _ => Task.CompletedTask)];
 
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
-            LoadTestRunner.RunAsync(Array.Empty<int>(), 0, 1, scenarios, consoleOutput: false));
+            LoadTestRunner.RunLoadAsync(Array.Empty<int>(), 0, 1, scenarios, consoleOutput: false));
     }
 
     [Fact]

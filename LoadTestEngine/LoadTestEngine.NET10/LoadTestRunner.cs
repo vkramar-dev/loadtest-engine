@@ -29,7 +29,7 @@ public static class LoadTestRunner
     /// <exception cref="ArgumentException">The working directory is invalid.</exception>
     /// <exception cref="InvalidOperationException">Another load test is already running.</exception>
     /// <exception cref="OperationCanceledException">The run is canceled.</exception>
-    public static Task<LoadTestResult> RunAsync(
+    public static Task<LoadTestResult> RunLoadAsync(
         int workerCount,
         int warmupInSeconds,
         int durationInSeconds,
@@ -42,7 +42,7 @@ public static class LoadTestRunner
         ArgumentOutOfRangeException.ThrowIfLessThan(workerCount, 1);
         ArgumentOutOfRangeException.ThrowIfGreaterThan(workerCount, GlobalState.MaxWorkers);
 
-        return LoadTestRunner.RunAsync(
+        return LoadTestRunner.RunLoadAsync(
             Enumerable.Range(0, workerCount).ToArray(),
             warmupInSeconds,
             durationInSeconds,
@@ -54,7 +54,7 @@ public static class LoadTestRunner
     }
 
     /// <summary>Runs a constant load test with weighted scenarios and individual worker contexts.</summary>
-    /// <typeparam name="T">The type of the individual worker context.</typeparam>
+    /// <typeparam name="TWorkerContext">The type of the individual worker context.</typeparam>
     /// <param name="workerContexts">One context per configured worker, with 1 to 3,000,000 entries. Each worker receives its own array entry for every scenario execution.</param>
     /// <param name="warmupInSeconds">Warm-up duration in seconds, from 0 to 3600. Warm-up executions are not recorded.</param>
     /// <param name="durationInSeconds">Measurement duration in seconds, from 1 to 86400.</param>
@@ -79,23 +79,23 @@ public static class LoadTestRunner
     /// <exception cref="System.Data.DuplicateNameException">Scenario names are duplicated.</exception>
     /// <exception cref="InvalidOperationException">Another load test is already running.</exception>
     /// <exception cref="OperationCanceledException">The run is canceled.</exception>
-    public static async Task<LoadTestResult> RunAsync<T>(
-        T[] workerContexts,
+    public static async Task<LoadTestResult> RunLoadAsync<TWorkerContext>(
+        TWorkerContext[] workerContexts,
         int warmupInSeconds,
         int durationInSeconds,
-        TestScenario<T>[] scenarios,
+        TestScenario<TWorkerContext>[] scenarios,
         string workingDirectory = null,
         bool consoleOutput = true,
         bool generateHtmlReport = true,
         CancellationToken cancellationToken = default)
     {
         GlobalState.CaptureState();
-        
-        LoadTestContext<T> ctx = null;
+
+        LoadTestContext<TWorkerContext> ctx = null;
 
         try
         {
-            ctx = new LoadTestContext<T>(workerContexts, warmupInSeconds, durationInSeconds,
+            ctx = new LoadTestContext<TWorkerContext>(workerContexts, warmupInSeconds, durationInSeconds,
                 scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken);
 
             ctx.InitializeAndStartApp();
@@ -116,7 +116,7 @@ public static class LoadTestRunner
 
             await Parallel.ForAsync<int>(0, workerContexts.Length, options, async (i, ct) =>
             {
-                T context = workerContexts[i];
+                TWorkerContext context = workerContexts[i];
                 var iterator = ctx.ScenarioSchedule.GetIterator();
 
                 // Warm-up runs without a bound collector, so nested calls are not measured.
@@ -125,7 +125,7 @@ public static class LoadTestRunner
                     if (Stopwatch.GetTimestamp() >= measurementStartTimestamp)
                         break;
 
-                    TestScenario<T> scenario = iterator.Next();
+                    TestScenario<TWorkerContext> scenario = iterator.Next();
                     await scenario.ExecuteSafeAsync(context);
                 }
 
@@ -139,7 +139,7 @@ public static class LoadTestRunner
                     if (Stopwatch.GetTimestamp() >= measurementEndTimestamp)
                         break;
 
-                    TestScenario<T> scenario = iterator.Next();
+                    TestScenario<TWorkerContext> scenario = iterator.Next();
                     await scenario.ExecuteMeasuredAsync(context, currentCollector, measurementEndTimestamp);
                 }
             });
@@ -182,7 +182,7 @@ public static class LoadTestRunner
     }
 
     /// <summary>Runs a stepped load test by progressively activating groups of workers during measurement.</summary>
-    /// <typeparam name="T">The type of the individual worker context.</typeparam>
+    /// <typeparam name="TWorkerContext">The type of the individual worker context.</typeparam>
     /// <param name="workerContexts">One context per configured worker, with 1 to 3,000,000 entries. Each worker receives its own array entry for every scenario execution.</param>
     /// <param name="warmupInSeconds">Warm-up duration in seconds, from 0 to 3600. Warm-up executions are not recorded.</param>
     /// <param name="durationInSeconds">Measurement duration in seconds, from 1 to 86400.</param>
@@ -194,7 +194,7 @@ public static class LoadTestRunner
     /// <param name="cancellationToken">Token used to cancel scheduling and processing. It is not passed to scenario handlers; capture it in a handler or context if needed.</param>
     /// <returns>A task that returns the individual step results after processing and cleanup.</returns>
     /// <remarks>
-    /// All workers may participate in warm-up. During measurement, additional worker groups activate at each step and remain active.
+    /// Only workers from the first step participate in warm-up. During measurement, additional worker groups activate at each step and remain active.
     /// Any remaining workers or seconds are assigned to the final step.
     /// Operations are attributed to their starting step; completions at or after its end are reported in its completion tail.
     /// Workers execute scenarios concurrently using multithreaded and asynchronous execution.
@@ -210,12 +210,12 @@ public static class LoadTestRunner
     /// <exception cref="System.Data.DuplicateNameException">Scenario names are duplicated.</exception>
     /// <exception cref="InvalidOperationException">Another load test is already running.</exception>
     /// <exception cref="OperationCanceledException">The run is canceled.</exception>
-    public static async Task<SteppedLoadTestResult> RunSteppedLoadAsync<T>(
-        T[] workerContexts,
+    public static async Task<SteppedLoadTestResult> RunSteppedLoadAsync<TWorkerContext>(
+        TWorkerContext[] workerContexts,
         int warmupInSeconds,
         int durationInSeconds,
         int stepCount,
-        TestScenario<T>[] scenarios,
+        TestScenario<TWorkerContext>[] scenarios,
         string workingDirectory = null,
         bool consoleOutput = true,
         bool generateHtmlReport = true,
@@ -223,11 +223,11 @@ public static class LoadTestRunner
     {
         GlobalState.CaptureState();
 
-        LoadTestContext<T> ctx = null;
+        LoadTestContext<TWorkerContext> ctx = null;
 
         try
         {
-            ctx = new LoadTestContext<T>(workerContexts, warmupInSeconds, durationInSeconds,
+            ctx = new LoadTestContext<TWorkerContext>(workerContexts, warmupInSeconds, durationInSeconds,
                 scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken);
 
             ctx.InitializeAndStartApp(stepCount);
@@ -240,7 +240,7 @@ public static class LoadTestRunner
 
             ctx.StartProgressMonitor();
 
-            int[] delays = LoadTestContext<T>.BuildWorkerActivationOffsets(
+            int[] delays = LoadTestContext<TWorkerContext>.BuildWorkerActivationOffsets(
                 workerContexts.Length, stepCount, durationInSeconds);
 
             ParallelOptions options = new()
@@ -251,17 +251,20 @@ public static class LoadTestRunner
 
             await Parallel.ForAsync<int>(0, workerContexts.Length, options, async (i, ct) =>
             {
-                T context = workerContexts[i];
+                TWorkerContext context = workerContexts[i];
                 var iterator = ctx.ScenarioSchedule.GetIterator();
 
-                // Warm-up runs without a bound collector, so nested calls are not measured.
-                while (!ct.IsCancellationRequested)
+                if (delays[i] == 0)
                 {
-                    if (Stopwatch.GetTimestamp() >= measurementStartTimestamp)
-                        break;
+                    // Warm-up runs without a bound collector, so nested calls are not measured.
+                    while (!ct.IsCancellationRequested)
+                    {
+                        if (Stopwatch.GetTimestamp() >= measurementStartTimestamp)
+                            break;
 
-                    TestScenario<T> scenario = iterator.Next();
-                    await scenario.ExecuteSafeAsync(context);
+                        TestScenario<TWorkerContext> scenario = iterator.Next();
+                        await scenario.ExecuteSafeAsync(context);
+                    }
                 }
 
                 // Distribute workers across the bounded collector pool. AsyncLocal
@@ -286,7 +289,7 @@ public static class LoadTestRunner
                     if (Stopwatch.GetTimestamp() >= measurementEndTimestamp)
                         break;
 
-                    TestScenario<T> scenario = iterator.Next();
+                    TestScenario<TWorkerContext> scenario = iterator.Next();
                     await scenario.ExecuteMeasuredAsync(context, currentCollector, measurementEndTimestamp);
                 }
             });
