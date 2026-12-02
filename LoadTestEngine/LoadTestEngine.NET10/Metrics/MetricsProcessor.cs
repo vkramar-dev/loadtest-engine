@@ -332,10 +332,6 @@ internal static class MetricsProcessor
                 throw new InvalidDataException("Invalid ResultType index in measurement segment.");
 
             string errorType = measurement.ResultType == 0 ? null : errorTypes[measurement.ResultType];
-            // Compatibility with older segments that stored internal blocking
-            // as a synthetic failure. This is an engine-side diagnostic only.
-            if (errorType == "Performance Blocking")
-                continue;
 
             // Attribute stepped measurements by start time, not completion time.
             // Clamp late measured-call starts to the final step.
