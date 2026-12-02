@@ -20,7 +20,7 @@ public sealed class SteppedLoadTestResult
     /// <summary>Gets recorded GC pauses.</summary>
     public IReadOnlyList<GCPause> GcPauses { get; init; } = [];
 
-    /// <summary>Gets the maximum number of concurrent workers.</summary>
+    /// <summary>Gets the configured maximum worker count, not the observed concurrency.</summary>
     public int WorkerCount { get; init; }
 
     /// <summary>Gets the configured number of load steps.</summary>
@@ -32,7 +32,7 @@ public sealed class SteppedLoadTestResult
     /// <summary>Gets the total measurement duration of all load steps.</summary>
     public TimeSpan MeasurementDuration { get; init; }
 
-    /// <summary>Gets the entire test execution duration.</summary>
+    /// <summary>Gets elapsed time from the start of progress monitoring through result compilation, excluding initialization, final report output, and cleanup.</summary>
     public TimeSpan ActualOverallDuration { get; init; }
 
     /// <summary>Gets the metrics processing duration.</summary>

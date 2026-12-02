@@ -6,7 +6,7 @@ namespace LoadTestEngine.Results;
 /// <summary>
 /// Represents the latency distribution of completed operations, including failures.
 /// </summary>
-/// <remarks>Scalar latency values are null when no operations completed.</remarks>
+/// <remarks>Scalar latency values are null when no operations completed. Percentiles use nearest-rank selection over a logarithmic histogram; values below 2048 Stopwatch ticks are represented exactly, while larger values use bucket representatives. TimeSpan conversion also limits the reported precision.</remarks>
 public sealed class LatencyStatistics
 {
     /// <summary>Gets the arithmetic mean latency rounded to TimeSpan precision (100 ns).</summary>

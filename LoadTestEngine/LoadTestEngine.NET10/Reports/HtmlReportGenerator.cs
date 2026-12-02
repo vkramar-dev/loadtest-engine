@@ -187,8 +187,9 @@ internal static partial class HtmlReportGenerator
         }).ToArray();
 
     /// <summary>
-    /// Reduces long timelines to <=300 data points. Completed counts remain exact;
-    /// bucket latency means are weighted by executions, not averaged from means.
+    /// Reduces long timelines to at most 300 data points.
+    /// Completed counts remain exact; bucket latency means
+    /// are weighted by executions, not averaged from means.
     /// </summary>
     private static object[] ToTimeline(IReadOnlyList<SecondStatistics> timeline)
     {

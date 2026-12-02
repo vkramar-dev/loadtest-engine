@@ -28,7 +28,7 @@ public sealed class LoadTestResult
     /// <summary>Gets the configured duration of the measurement phase.</summary>
     public TimeSpan MeasurementDuration { get; init; }
 
-    /// <summary>Gets the entire RunAsync duration, including worker completion and metric processing.</summary>
+    /// <summary>Gets elapsed time from the start of progress monitoring through result compilation, excluding initialization, final report output, and cleanup.</summary>
     public TimeSpan ActualOverallDuration { get; init; }
 
     /// <summary>Gets the time spent reading completed segments and calculating metrics.</summary>
@@ -37,10 +37,10 @@ public sealed class LoadTestResult
     /// <summary>Gets the UTC time at which the measurement phase began.</summary>
     public DateTimeOffset MeasurementStartedAtUtc { get; init; }
 
-    /// <summary>Gets the combined statistics for all test scenarios.</summary>
+    /// <summary>Gets combined normal scenario statistics, excluding measured calls and completion tail.</summary>
     public ExecutionStatistics OverallStatistics { get; init; } = new();
 
-    /// <summary>Gets all operations completed after the measurement window ended.</summary>
+    /// <summary>Gets combined scenario statistics for completions at or after the measurement boundary; measured calls are reported separately.</summary>
     public CompletionTailStatistics CompletionTail { get; init; } = new();
 
     /// <summary>Gets the individual results of the test scenarios.</summary>

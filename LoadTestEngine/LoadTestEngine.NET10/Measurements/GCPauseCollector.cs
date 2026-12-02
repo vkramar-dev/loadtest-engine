@@ -5,6 +5,8 @@ using System.Diagnostics.Tracing;
 namespace LoadTestEngine.Measurements;
 
 /// <summary>A GC suspension interval within the load generator's measurement window.</summary>
+/// <param name="StartMs">Start offset from measurement start in milliseconds, rounded down.</param>
+/// <param name="EndMs">End offset from measurement start in milliseconds, rounded up.</param>
 public readonly record struct GCPause(long StartMs, long EndMs)
 {
     private readonly TimeSpan? _startTime;

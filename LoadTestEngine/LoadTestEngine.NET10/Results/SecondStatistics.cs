@@ -5,7 +5,7 @@ namespace LoadTestEngine.Results;
 /// <summary>Represents operations completed within a single measurement time bucket.</summary>
 public sealed class SecondStatistics
 {
-    /// <summary>Gets the one-based second number relative to the beginning of the measurement phase.</summary>
+    /// <summary>Gets the one-based second number relative to the beginning of the measurement window or load step.</summary>
     public int Second { get; init; }
 
     /// <summary>Gets the number of successful operations completed during this second.</summary>

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace LoadTestEngine.Results;
 
-/// <summary>Represents execution statistics for a scenario or an entire load test.</summary>
+/// <summary>Represents normal execution statistics for a scenario, measured call, or aggregate of scenarios, excluding completion tail.</summary>
 public sealed class ExecutionStatistics
 {
     /// <summary>Gets the number of completed operations, including successful and failed operations.</summary>

@@ -8,6 +8,7 @@
     <AssemblyName>LoadTestEngine</AssemblyName>
     <PackageId>LoadTestEngine</PackageId>
     <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <RootNamespace>LoadTestEngine</RootNamespace>
     <Title>LoadTest Engine</Title>
     <AssemblyTitle>LoadTest Engine</AssemblyTitle>

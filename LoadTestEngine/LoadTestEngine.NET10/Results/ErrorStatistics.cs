@@ -11,10 +11,10 @@ public sealed class ErrorStatistics
     /// <summary>Gets the number of occurrences of the exception type.</summary>
     public long Count { get; init; }
 
-    /// <summary>Gets the first occurrence time relative to the beginning of the measurement phase.</summary>
+    /// <summary>Gets the earliest failed completion offset from the beginning of the measurement window or load step.</summary>
     public TimeSpan FirstOccurrence { get; init; }
 
-    /// <summary>Gets the last occurrence time relative to the beginning of the measurement phase.</summary>
+    /// <summary>Gets the latest failed completion offset from the beginning of the measurement window or load step.</summary>
     public TimeSpan LastOccurrence { get; init; }
 
     /// <summary>Gets an optional exception message (not recorded by the current collector).</summary>

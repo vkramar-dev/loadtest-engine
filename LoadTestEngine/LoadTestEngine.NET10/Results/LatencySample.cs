@@ -5,10 +5,10 @@ namespace LoadTestEngine.Results;
 /// <summary>Represents an individual latency measurement.</summary>
 public sealed class LatencySample
 {
-    /// <summary>Gets the name of the scenario that produced the measurement.</summary>
+    /// <summary>Gets the scenario or measured call name that produced the measurement.</summary>
     public string ScenarioName { get; init; }
 
-    /// <summary>Gets the operation start time relative to the beginning of the measurement phase.</summary>
+    /// <summary>Gets the operation start offset from the beginning of the measurement window or load step.</summary>
     public TimeSpan StartedAt { get; init; }
 
     /// <summary>Gets the elapsed duration of the operation.</summary>

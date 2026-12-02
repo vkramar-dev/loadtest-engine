@@ -3,6 +3,7 @@ using System.Runtime.CompilerServices;
 
 namespace LoadTestEngine;
 
+/// <summary>Measures named operations within a running test scenario independently of scenario-level statistics.</summary>
 public static class MeasuredCall
 {
     internal static KeyValuePair<string, int>[] GetRegisteredCalls() =>
@@ -10,6 +11,16 @@ public static class MeasuredCall
             .OrderBy(x => x.Key, StringComparer.Ordinal)
             .ToArray();
 
+    /// <summary>Executes and measures an asynchronous operation.</summary>
+    /// <param name="name">Stable name used to group measurements.</param>
+    /// <param name="handler">The asynchronous operation to execute.</param>
+    /// <returns>A value task representing completion of the handler and measurement recording.</returns>
+    /// <remarks>
+    /// During warm-up or outside a measurement context, the handler runs without recording a measurement.
+    /// Calls with the same name are aggregated across workers and scenarios. Use stable, non-null, non-empty names of bounded cardinality, rather than dynamically generated identifiers.
+    /// Handler exceptions are recorded during measurement and rethrown to the caller. Await every call before the enclosing scenario returns; detached work is not supported.
+    /// The returned ValueTask is pooled: consume it once, either by awaiting it or by converting it to a Task once. Do not await it repeatedly or concurrently.
+    /// </remarks>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder))]
     public static async ValueTask RunAsync([ConstantExpected] string name, Func<Task> handler)
     {
@@ -44,6 +55,17 @@ public static class MeasuredCall
         collector.AddMeasurement(ref newMeasurement);
     }
 
+    /// <summary>Executes and measures an asynchronous operation that returns a value.</summary>
+    /// <typeparam name="T">The type of the handler result.</typeparam>
+    /// <param name="name">Stable name used to group measurements.</param>
+    /// <param name="handler">The asynchronous operation to execute.</param>
+    /// <returns>A value task that returns the handler result.</returns>
+    /// <remarks>
+    /// During warm-up or outside a measurement context, the handler runs without recording a measurement.
+    /// Calls with the same name are aggregated across workers and scenarios. Use stable, non-null, non-empty names of bounded cardinality, rather than dynamically generated identifiers.
+    /// Handler exceptions are recorded during measurement and rethrown to the caller. Await every call before the enclosing scenario returns; detached work is not supported.
+    /// The returned ValueTask is pooled: consume it once, either by awaiting it or by converting it to a Task once. Do not await it repeatedly or concurrently.
+    /// </remarks>
     [AsyncMethodBuilder(typeof(PoolingAsyncValueTaskMethodBuilder<>))]
     public static async ValueTask<T> RunAsync<T>([ConstantExpected] string name, Func<Task<T>> handler)
     {
