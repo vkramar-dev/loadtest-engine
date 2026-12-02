@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="LoadTestEngine.NET10.Tests/LoadTestEngine.NET10.Tests.csproj" />
+  <Project Path="LoadTestEngine.NET10/LoadTestEngine.NET10.csproj" />
+</Solution>
