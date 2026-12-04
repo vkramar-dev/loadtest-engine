@@ -97,6 +97,7 @@ internal sealed class LoadTestContext<T>
     string WorkingDirectory;
     bool IsConsoleOutput;
     readonly bool GenerateHtmlReport;
+    readonly bool ValidateMeasurementData;
     CancellationToken CancellationToken;
 
     internal LoadTestWarning[] StartupWarning;
@@ -124,7 +125,8 @@ internal sealed class LoadTestContext<T>
         string workingDirectory,
         bool consoleOutput,
         bool generateHtmlReport,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool validateMeasurementData = true)
     {
         WorkerContexts = workerContexts;
         WarmupInSeconds = warmupInSeconds;
@@ -133,6 +135,7 @@ internal sealed class LoadTestContext<T>
         WorkingDirectory = workingDirectory;
         IsConsoleOutput = consoleOutput;
         GenerateHtmlReport = generateHtmlReport;
+        ValidateMeasurementData = validateMeasurementData;
         CancellationToken = cancellationToken;
     }
 
@@ -366,7 +369,7 @@ internal sealed class LoadTestContext<T>
         {
             processed = await MetricsProcessor.ProcessAsync(
                 Collectors, Scenarios, MeasurementStartTimestamp, MeasurementEndTimestamp,
-                DurationInSeconds, CancellationToken, processingProgress);
+                DurationInSeconds, CancellationToken, processingProgress, ValidateMeasurementData);
             metricsProcessingDuration = Stopwatch.GetElapsedTime(metricsStartedAt);
         }
         finally
@@ -416,7 +419,7 @@ internal sealed class LoadTestContext<T>
         {
             steps = await MetricsProcessor.ProcessSteppedAsync(Collectors, Scenarios,
                 MeasurementStartTimestamp, MeasurementEndTimestamp, DurationInSeconds,
-                stepCount, WorkerCount, startedAt, CancellationToken, progress);
+                stepCount, WorkerCount, startedAt, CancellationToken, progress, ValidateMeasurementData);
             processingDuration = Stopwatch.GetElapsedTime(metricsStartedAt);
         }
         finally

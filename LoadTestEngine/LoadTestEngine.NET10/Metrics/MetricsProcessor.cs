@@ -31,7 +31,8 @@ internal static class MetricsProcessor
         long measurementEndTimestamp,
         int measurementSeconds,
         CancellationToken cancellationToken = default,
-        ConsoleStageProgress progress = null)
+        ConsoleStageProgress progress = null,
+        bool validateMeasurementData = true)
     {
         var measuredCalls = MeasuredCall.GetRegisteredCalls();
         Dictionary<int, ScenarioAccumulator> byId = new(scenarios.Length + measuredCalls.Length);
@@ -68,11 +69,14 @@ internal static class MetricsProcessor
             // through another worker's list.
             IReadOnlyList<string> errorTypes = collector.ResultTypeNames;
 
-            foreach (string path in collector.GetCompletedSegmentFiles())
+            string[] paths = collector.GetCompletedSegmentFiles();
+            for (int i = 0; i < paths.Length; ++i)
             {
-                await ReadSegmentAsync(path, readBuffers, byId, errorTypes,
+                long? expectedBytes = validateMeasurementData
+                    ? GetExpectedSegmentBytes(collector, i) : null;
+                await ReadSegmentAsync(paths[i], readBuffers, byId, errorTypes,
                     measurementStartTimestamp, measurementEndTimestamp,
-                    cancellationToken, progress).ConfigureAwait(false);
+                    cancellationToken, progress, expectedBytes).ConfigureAwait(false);
             }
         }
 
@@ -121,7 +125,8 @@ internal static class MetricsProcessor
         MetricsCollector[] collectors, TestScenario<T>[] scenarios,
         long measurementStart, long measurementEnd, int durationSeconds,
         int stepCount, int workerCount, DateTimeOffset startedAtUtc,
-        CancellationToken cancellationToken, ConsoleStageProgress progress = null)
+        CancellationToken cancellationToken, ConsoleStageProgress progress = null,
+        bool validateMeasurementData = true)
     {
         // Match the worker activation schedule, including remainders in the final step.
         int stepSeconds = durationSeconds / stepCount;
@@ -142,10 +147,15 @@ internal static class MetricsProcessor
         foreach (MetricsCollector collector in collectors)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            foreach (string path in collector.GetCompletedSegmentFiles())
-                await ReadSegmentAsync(path, buffers, null, collector.ResultTypeNames,
-                    measurementStart, measurementEnd, cancellationToken, progress, steps, stepSeconds)
-                    .ConfigureAwait(false);
+            string[] paths = collector.GetCompletedSegmentFiles();
+            for (int i = 0; i < paths.Length; ++i)
+            {
+                long? expectedBytes = validateMeasurementData
+                    ? GetExpectedSegmentBytes(collector, i) : null;
+                await ReadSegmentAsync(paths[i], buffers, null, collector.ResultTypeNames,
+                    measurementStart, measurementEnd, cancellationToken, progress, expectedBytes,
+                    steps, stepSeconds).ConfigureAwait(false);
+            }
         }
 
         LoadTestStepResult[] results = new LoadTestStepResult[stepCount];
@@ -156,6 +166,13 @@ internal static class MetricsProcessor
             steps[i] = null;
         }
         return results;
+    }
+
+    private static long GetExpectedSegmentBytes(MetricsCollector collector, int segmentIndex)
+    {
+        // Every segment except the last is full; the last can also be full.
+        long remaining = collector.CompletedMeasurementCount - (long)segmentIndex * MetricsCollector.Capacity;
+        return Math.Min(remaining, MetricsCollector.Capacity) * MeasurementBytes;
     }
 
     private sealed class StepBucket
@@ -253,6 +270,7 @@ internal static class MetricsProcessor
         long end,
         CancellationToken token,
         ConsoleStageProgress progress,
+        long? expectedBytes,
         StepBucket[] steps = null, int stepSeconds = 0)
     {
         await using FileStream stream = new(path, FileMode.Open, FileAccess.Read,
@@ -262,6 +280,9 @@ internal static class MetricsProcessor
         int measurementSize = Marshal.SizeOf<Measurement>();
         if (measurementSize != MeasurementBytes || remaining % measurementSize != 0)
             throw new InvalidDataException($"Invalid measurement segment size: {path}.");
+        if (expectedBytes.HasValue && remaining != expectedBytes.Value)
+            throw new InvalidDataException(
+                $"Unexpected measurement segment size: {path}. Expected {expectedBytes.Value} bytes, actual {remaining} bytes.");
         if (remaining == 0)
             return;
 

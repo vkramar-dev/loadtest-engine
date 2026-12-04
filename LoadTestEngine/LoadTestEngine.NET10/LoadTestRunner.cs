@@ -21,13 +21,17 @@ public static class LoadTestRunner
     /// <param name="workingDirectory">Dedicated directory for temporary measurements, reports, and diagnostic logs. If null, uses LoadTest_Engine under the local application data directory. Existing files matching load_test_*_*.bin are deleted at startup; do not store unrelated files with these names here.</param>
     /// <param name="consoleOutput">Whether to write progress and results to the console.</param>
     /// <param name="generateHtmlReport">Whether to save a self-contained HTML report in the working directory. Report-writing failures are logged without discarding the calculated result.</param>
+    /// <param name="validateMeasurementData">Whether to verify each persisted measurement segment has its expected byte length. If false, whole-record count mismatches are accepted and results may be inaccurate; structural and I/O checks still apply.</param>
     /// <param name="cancellationToken">Token used to cancel scheduling and processing. It is not passed to scenario handlers; capture it in a handler or context if needed.</param>
     /// <returns>A task that returns the test results after processing and cleanup.</returns>
-    /// <remarks>Each worker repeatedly invokes the handler. See the generic overload for measurement and execution semantics.</remarks>
+    /// <remarks>Each worker repeatedly invokes the handler. Prefer asynchronous, non-blocking handlers.
+    /// The configured worker count is not a guarantee of actual concurrency.
+    /// See the generic overload for measurement and execution semantics.</remarks>
     /// <exception cref="ArgumentNullException">The scenario handler is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The worker count or a duration is outside its supported range.</exception>
     /// <exception cref="ArgumentException">The working directory is empty or whitespace, or path normalization rejects the argument.</exception>
     /// <exception cref="System.IO.IOException">An I/O error prevents preparing the working directory (including paths rejected by the file system), or storing or reading measurements.</exception>
+    /// <exception cref="System.IO.InvalidDataException">A measurement segment is structurally invalid, or its length differs from the expected length when validation is enabled.</exception>
     /// <exception cref="UnauthorizedAccessException">The working directory or measurement files cannot be accessed due to insufficient permissions.</exception>
     /// <exception cref="InvalidOperationException">Another load test is already running.</exception>
     /// <exception cref="OperationCanceledException">The run is canceled.</exception>
@@ -39,6 +43,7 @@ public static class LoadTestRunner
         string workingDirectory = null,
         bool consoleOutput = true,
         bool generateHtmlReport = true,
+        bool validateMeasurementData = true,
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(workerCount, 1);
@@ -52,6 +57,7 @@ public static class LoadTestRunner
             workingDirectory,
             consoleOutput,
             generateHtmlReport,
+            validateMeasurementData,
             cancellationToken);
     }
 
@@ -64,10 +70,16 @@ public static class LoadTestRunner
     /// <param name="workingDirectory">Dedicated directory for temporary measurements, reports, and diagnostic logs. If null, uses LoadTest_Engine under the local application data directory. Existing files matching load_test_*_*.bin are deleted at startup; do not store unrelated files with these names here.</param>
     /// <param name="consoleOutput">Whether to write progress and results to the console.</param>
     /// <param name="generateHtmlReport">Whether to save a self-contained HTML report in the working directory. Report-writing failures are logged without discarding the calculated result.</param>
+    /// <param name="validateMeasurementData">Whether to verify each persisted measurement segment has its expected byte length. If false, whole-record count mismatches are accepted and results may be inaccurate; structural and I/O checks still apply.</param>
     /// <param name="cancellationToken">Token used to cancel scheduling and processing. It is not passed to scenario handlers; capture it in a handler or context if needed.</param>
     /// <returns>A task that returns the aggregated constant load results after processing and cleanup.</returns>
     /// <remarks>
     /// Workers execute scenarios concurrently using multithreaded and asynchronous execution.
+    /// Prefer asynchronous, non-blocking handlers. CPU-bound or blocking handlers, including
+    /// handlers that repeatedly complete synchronously, can monopolize ThreadPool threads
+    /// and delay or prevent other workers from starting within the measurement window.
+    /// Worker counts in results and reports describe configured load, not observed concurrency.
+    /// Actual concurrency may be lower without an explicit warning.
     /// Only one load test session may run at a time on the same machine.
     /// Await all operations started within a scenario.
     /// Warm-up executions are not recorded. Handler exceptions during measurement are recorded as failures without stopping the session.
@@ -80,6 +92,7 @@ public static class LoadTestRunner
     /// <exception cref="ArgumentException">No scenarios are supplied, or the working directory is empty or whitespace, or path normalization rejects the argument.</exception>
     /// <exception cref="System.Data.DuplicateNameException">Scenario names are duplicated.</exception>
     /// <exception cref="System.IO.IOException">An I/O error prevents preparing the working directory (including paths rejected by the file system), or storing or reading measurements.</exception>
+    /// <exception cref="System.IO.InvalidDataException">A measurement segment is structurally invalid, or its length differs from the expected length when validation is enabled.</exception>
     /// <exception cref="UnauthorizedAccessException">The working directory or measurement files cannot be accessed due to insufficient permissions.</exception>
     /// <exception cref="InvalidOperationException">Another load test is already running.</exception>
     /// <exception cref="OperationCanceledException">The run is canceled.</exception>
@@ -91,6 +104,7 @@ public static class LoadTestRunner
         string workingDirectory = null,
         bool consoleOutput = true,
         bool generateHtmlReport = true,
+        bool validateMeasurementData = true,
         CancellationToken cancellationToken = default)
     {
         GlobalState.CaptureState();
@@ -103,7 +117,8 @@ public static class LoadTestRunner
                 scenarios, workingDirectory, null);
 
             ctx = new LoadTestContext<TWorkerContext>(workerContexts, warmupInSeconds, durationInSeconds,
-                scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken);
+                scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken,
+                validateMeasurementData);
 
             ctx.InitializeAndStartApp();
 
@@ -199,13 +214,22 @@ public static class LoadTestRunner
     /// <param name="workingDirectory">Dedicated directory for temporary measurements, reports, and diagnostic logs. If null, uses LoadTest_Engine under the local application data directory. Existing files matching load_test_*_*.bin are deleted at startup; do not store unrelated files with these names here.</param>
     /// <param name="consoleOutput">Whether to write progress and results to the console.</param>
     /// <param name="generateHtmlReport">Whether to save a self-contained HTML report in the working directory. Report-writing failures are logged without discarding the calculated result.</param>
+    /// <param name="validateMeasurementData">Whether to verify each persisted measurement segment has its expected byte length. If false, whole-record count mismatches are accepted and results may be inaccurate; structural and I/O checks still apply.</param>
     /// <param name="cancellationToken">Token used to cancel scheduling and processing. It is not passed to scenario handlers; capture it in a handler or context if needed.</param>
     /// <returns>A task that returns the individual step results after processing and cleanup.</returns>
     /// <remarks>
-    /// Only workers from the first step participate in warm-up. During measurement, additional worker groups activate at each step and remain active.
+    /// Only workers from the first step are scheduled to participate in warm-up. During measurement,
+    /// additional worker groups are scheduled to activate at each step and remain eligible to run.
+    /// Blocking or synchronously completing handlers may delay activation beyond the intended step
+    /// or prevent activation altogether before the measurement window ends.
     /// Any remaining workers or seconds are assigned to the final step.
     /// Operations are attributed to their starting step; completions at or after its end are reported in its completion tail.
     /// Workers execute scenarios concurrently using multithreaded and asynchronous execution.
+    /// Prefer asynchronous, non-blocking handlers. CPU-bound or blocking handlers, including
+    /// handlers that repeatedly complete synchronously, can monopolize ThreadPool threads
+    /// and delay or prevent other workers from starting within the measurement window.
+    /// Worker counts in results and reports describe configured load, not observed concurrency.
+    /// Actual concurrency may be lower without an explicit warning.
     /// Only one load test session may run at a time on the same machine.
     /// Await all operations started within a scenario.
     /// Warm-up executions are not recorded. Handler exceptions during measurement are recorded as failures without stopping the session.
@@ -217,6 +241,7 @@ public static class LoadTestRunner
     /// <exception cref="ArgumentException">No scenarios are supplied, a step is shorter than five seconds, or the working directory is empty or whitespace, or path normalization rejects the argument.</exception>
     /// <exception cref="System.Data.DuplicateNameException">Scenario names are duplicated.</exception>
     /// <exception cref="System.IO.IOException">An I/O error prevents preparing the working directory (including paths rejected by the file system), or storing or reading measurements.</exception>
+    /// <exception cref="System.IO.InvalidDataException">A measurement segment is structurally invalid, or its length differs from the expected length when validation is enabled.</exception>
     /// <exception cref="UnauthorizedAccessException">The working directory or measurement files cannot be accessed due to insufficient permissions.</exception>
     /// <exception cref="InvalidOperationException">Another load test is already running.</exception>
     /// <exception cref="OperationCanceledException">The run is canceled.</exception>
@@ -229,6 +254,7 @@ public static class LoadTestRunner
         string workingDirectory = null,
         bool consoleOutput = true,
         bool generateHtmlReport = true,
+        bool validateMeasurementData = true,
         CancellationToken cancellationToken = default)
     {
         GlobalState.CaptureState();
@@ -241,7 +267,8 @@ public static class LoadTestRunner
                 scenarios, workingDirectory, stepCount);
 
             ctx = new LoadTestContext<TWorkerContext>(workerContexts, warmupInSeconds, durationInSeconds,
-                scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken);
+                scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken,
+                validateMeasurementData);
 
             ctx.InitializeAndStartApp(stepCount);
 
