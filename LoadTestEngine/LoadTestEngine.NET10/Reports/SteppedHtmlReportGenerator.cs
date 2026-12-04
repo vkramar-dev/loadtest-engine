@@ -132,7 +132,7 @@ internal static partial class HtmlReportGenerator
     private static object ToSteppedError(string kind, string name, string phase, ErrorStatistics error) => new
     {
         kind, name, phase,
-        type = error.ExceptionType,
+        type = ExceptionTypeNameFormatter.Format(error.ExceptionType),
         count = error.Count,
         firstSeconds = error.FirstOccurrence.TotalSeconds,
         lastSeconds = error.LastOccurrence.TotalSeconds

@@ -94,7 +94,7 @@ public sealed class SteppedLoadTestResult
                     sb.AppendLine("ERRORS BY STEP");
                     hasErrors = true;
                 }
-                sb.AppendLine($"  {step.WorkerCount:N0} workers | {kind}: {name}{phase}: {error.ExceptionType} ({error.Count:N0})");
+                sb.AppendLine($"  {step.WorkerCount:N0} workers | {kind}: {name}{phase}: {ExceptionTypeNameFormatter.Format(error.ExceptionType)} ({error.Count:N0})");
             }
             foreach (var scenario in step.Scenarios)
             {

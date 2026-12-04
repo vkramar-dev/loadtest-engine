@@ -143,7 +143,7 @@ internal static partial class HtmlReportGenerator
         name = name ?? "(unnamed)",
         kind,
         phase = isTail ? "Completion tail" : "Measurement",
-        type = error.ExceptionType ?? "Unknown",
+        type = ExceptionTypeNameFormatter.Format(error.ExceptionType) ?? "Unknown",
         count = error.Count,
         firstSeconds = error.FirstOccurrence.TotalSeconds,
         lastSeconds = error.LastOccurrence.TotalSeconds

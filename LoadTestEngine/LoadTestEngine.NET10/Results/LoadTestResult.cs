@@ -187,7 +187,7 @@ public sealed class LoadTestResult
                 hasErrors = true;
             }
             string phase = isTail ? " (completion tail)" : string.Empty;
-            sb.AppendLine($"  {name}{phase}: {error.ExceptionType} ({error.Count:N0})");
+            sb.AppendLine($"  {name}{phase}: {ExceptionTypeNameFormatter.Format(error.ExceptionType)} ({error.Count:N0})");
         }
 
         bool hasCallErrors = false;
@@ -211,7 +211,7 @@ public sealed class LoadTestResult
                 hasCallErrors = true;
             }
             string phase = isTail ? " (completion tail)" : string.Empty;
-            sb.AppendLine($"  {name}{phase}: {error.ExceptionType} ({error.Count:N0})");
+            sb.AppendLine($"  {name}{phase}: {ExceptionTypeNameFormatter.Format(error.ExceptionType)} ({error.Count:N0})");
         }
 
         long gcPauseCount = GcPauses?.Count ?? 0;
