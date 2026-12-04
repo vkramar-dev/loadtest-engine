@@ -219,7 +219,6 @@ internal sealed class LoadTestContext<T>
         if (workingDirectory != null)
         {
             ArgumentException.ThrowIfNullOrWhiteSpace(workingDirectory);
-            Path.GetFullPath(workingDirectory);
         }
     }
 
@@ -231,6 +230,7 @@ internal sealed class LoadTestContext<T>
             workingDirectory = Path.Combine(workingDirectory, "LoadTest_Engine");
         }
 
+        workingDirectory = Path.GetFullPath(workingDirectory);
         DirectoryInfo appDir = Directory.CreateDirectory(workingDirectory);
         // Recover disk space left behind by an interrupted or crashed session.
         foreach (FileInfo file in appDir.GetFiles("load_test_*_*.bin"))

@@ -211,6 +211,41 @@ public class LifecycleTests
     }
 
     [Fact]
+    public async Task A_relative_working_directory_is_not_affected_by_current_directory_changes()
+    {
+        string previous = Directory.GetCurrentDirectory();
+        string root = IndependentSupport.Temp("cwd-change").FullName;
+        string other = Path.Combine(root, "other");
+        string expected = Path.Combine(root, "relative-run");
+        int executions = 0;
+        try
+        {
+            Directory.CreateDirectory(other);
+            Directory.SetCurrentDirectory(root);
+
+            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1,
+                [new TestScenario<int>("relative", 1, _ =>
+                {
+                    if (Interlocked.Increment(ref executions) == 1)
+                        Directory.SetCurrentDirectory(other);
+                    return Task.Delay(5);
+                })],
+                "relative-run", consoleOutput: false, generateHtmlReport: true);
+
+            Assert.True(executions > 0);
+            Assert.Equal(executions, IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
+            Assert.Single(Directory.GetFiles(expected, "loadtest_report_*.html"));
+            IndependentSupport.AssertNoMeasurementFiles(expected);
+            Assert.False(Directory.Exists(Path.Combine(other, "relative-run")));
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previous);
+            Directory.Delete(root, true);
+        }
+    }
+
+    [Fact]
     public async Task Synchronous_blocking_workers_still_return_exact_counts()
     {
         var directory = IndependentSupport.Temp("sync");
