@@ -222,7 +222,7 @@ internal sealed class LoadTestContext<T>
 
     private string GetPathToFolder(string workingDirectory)
     {
-        if (String.IsNullOrWhiteSpace(workingDirectory))
+        if (workingDirectory == null)
         {
             workingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
             workingDirectory = Path.Combine(workingDirectory, "LoadTest_Engine");
