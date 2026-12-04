@@ -98,7 +98,7 @@ unsafe internal sealed class MetricsCollector : IDisposable
         if (!_pendingSpill.IsCompleted)
             startAt = Stopwatch.GetTimestamp();
 
-        _pendingSpill.Wait();
+        _pendingSpill.GetAwaiter().GetResult();
 
         // Switch immediately to the prepared spare buffer.
         Measurement* oldAddress = _activeBuffer;

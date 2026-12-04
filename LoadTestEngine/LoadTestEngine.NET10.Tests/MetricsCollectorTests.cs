@@ -34,6 +34,29 @@ public class MetricsCollectorTests
     }
 
     [Fact]
+    public void Buffer_rotation_propagates_the_original_storage_exception()
+    {
+        var directory = Directory.CreateTempSubdirectory("lte-spill-error-");
+        try
+        {
+            // The first background spill cannot create its file: the parent is missing.
+            string missingDirectory = Path.Combine(directory.FullName, "missing");
+            using var collector = new MetricsCollector(0, missingDirectory);
+            var sample = new Measurement(1, Stopwatch.GetTimestamp(), 1);
+
+            // Fill both buffers. The second rotation must observe the failed spill.
+            for (int i = 0; i < 2 * MetricsCollector.Capacity; ++i)
+                collector.AddMeasurement(ref sample);
+
+            Assert.Throws<DirectoryNotFoundException>(() => collector.AddMeasurement(ref sample));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Atomic_progress_counters_exclude_tail_completions()
     {
         using var run = new TestRun();
