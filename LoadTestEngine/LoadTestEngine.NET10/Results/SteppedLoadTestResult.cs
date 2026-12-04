@@ -108,23 +108,9 @@ public sealed class SteppedLoadTestResult
             }
         }
 
-        if (GcPauses.Count > 0 || Engine.BufferBlockingCount > 0)
-        {
-            sb.AppendLine();
-            sb.AppendLine("GENERATOR DIAGNOSTICS:");
-            if (Engine.BufferBlockingCount > 0)
-            {
-                sb.AppendLine($"Storage buffer waits: {Engine.BufferBlockingCount:N0}");
-                sb.AppendLine($"Total wait time: {Engine.TotalBufferBlockingTime:c}");
-                sb.AppendLine($"Longest wait: {Engine.MaxBufferBlockingTime:c}");
-            }
-        }
-        if (GcPauses.Count > 0)
-        {
-            sb.AppendLine();
-            GCPauseReporting.AppendSummary(sb, GcPauses, MeasurementDuration);
-            GCPauseReporting.AppendStepSummary(sb, this);
-        }
+        ResultFormatting.AppendGeneratorDiagnostics(sb, Engine, GcPauses, MeasurementDuration);
+        GCPauseReporting.AppendStepSummary(sb, this);
+
         if (includeWarnings && Warnings.Count > 0)
         {
             sb.AppendLine();

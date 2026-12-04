@@ -1,4 +1,5 @@
 using System.Text;
+using static LoadTestEngine.Results.ResultFormatting;
 
 namespace LoadTestEngine.Results;
 
@@ -214,30 +215,7 @@ public sealed class LoadTestResult
             sb.AppendLine($"  {name}{phase}: {ExceptionTypeNameFormatter.Format(error.ExceptionType)} ({error.Count:N0})");
         }
 
-        long gcPauseCount = GcPauses?.Count ?? 0;
-        EngineDiagnostics engine = Engine ?? new();
-        bool showDiagnostics = gcPauseCount > 0 ||
-            engine.BufferBlockingCount > 0 ||
-            engine.TotalBufferBlockingTime > TimeSpan.Zero ||
-            engine.MaxBufferBlockingTime > TimeSpan.Zero;
-
-        if (showDiagnostics)
-        {
-            sb.AppendLine();
-            sb.AppendLine("GENERATOR DIAGNOSTICS:");
-            if (engine.BufferBlockingCount > 0)
-                AppendMetric(sb, "Storage buffer waits:", engine.BufferBlockingCount.ToString("N0"));
-            if (engine.TotalBufferBlockingTime > TimeSpan.Zero)
-                AppendMetric(sb, "Total wait time:", FormatDuration(engine.TotalBufferBlockingTime));
-            if (engine.MaxBufferBlockingTime > TimeSpan.Zero)
-                AppendMetric(sb, "Longest wait:", FormatDuration(engine.MaxBufferBlockingTime));
-        }
-
-        if (gcPauseCount > 0)
-        {
-            sb.AppendLine();
-            GCPauseReporting.AppendSummary(sb, GcPauses, MeasurementDuration);
-        }
+        AppendGeneratorDiagnostics(sb, Engine, GcPauses, MeasurementDuration);
 
         if (includeWarnings && Warnings != null && Warnings.Count > 0)
         {
@@ -263,13 +241,6 @@ public sealed class LoadTestResult
             foreach (ErrorStatistics error in scenario.CompletionTail?.Errors ?? [])
                 yield return (scenario.Name, error, true);
         }
-    }
-
-    private static void AppendMetric(StringBuilder sb, string label, string value)
-    {
-        // Values begin at the same 24-column tab stop, as in the startup banner.
-        int tabs = Math.Max(1, (24 - label.Length + 7) / 8);
-        sb.Append(label).Append('\t', tabs).AppendLine(value);
     }
 
     private static void UpdateColumnWidths(int[] widths, string[] row)
@@ -303,9 +274,6 @@ public sealed class LoadTestResult
         }
         sb.AppendLine();
     }
-
-    private static string FormatDuration(TimeSpan duration) =>
-        $"{(long)duration.TotalHours:00}:{duration.Minutes:00}:{duration.Seconds:00}.{duration.Milliseconds:000}";
 
     private static string FormatLatency(TimeSpan? duration) =>
         duration.HasValue ? $"{FormatLatencyValue(duration)} ms" : "n/a";
