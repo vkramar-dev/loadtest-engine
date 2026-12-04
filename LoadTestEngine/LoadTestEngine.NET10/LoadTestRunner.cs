@@ -26,7 +26,9 @@ public static class LoadTestRunner
     /// <remarks>Each worker repeatedly invokes the handler. See the generic overload for measurement and execution semantics.</remarks>
     /// <exception cref="ArgumentNullException">The scenario handler is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">The worker count or a duration is outside its supported range.</exception>
-    /// <exception cref="ArgumentException">The working directory is invalid.</exception>
+    /// <exception cref="ArgumentException">The working directory is empty or whitespace, or path normalization rejects the argument.</exception>
+    /// <exception cref="System.IO.IOException">An I/O error prevents preparing the working directory (including paths rejected by the file system), or storing or reading measurements.</exception>
+    /// <exception cref="UnauthorizedAccessException">The working directory or measurement files cannot be accessed due to insufficient permissions.</exception>
     /// <exception cref="InvalidOperationException">Another load test is already running.</exception>
     /// <exception cref="OperationCanceledException">The run is canceled.</exception>
     public static Task<LoadTestResult> RunLoadAsync(
@@ -75,8 +77,10 @@ public static class LoadTestRunner
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required array or scenario entry is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A worker count, scenario count, or duration is outside its supported range.</exception>
-    /// <exception cref="ArgumentException">No scenarios are supplied, or the working directory is invalid.</exception>
+    /// <exception cref="ArgumentException">No scenarios are supplied, or the working directory is empty or whitespace, or path normalization rejects the argument.</exception>
     /// <exception cref="System.Data.DuplicateNameException">Scenario names are duplicated.</exception>
+    /// <exception cref="System.IO.IOException">An I/O error prevents preparing the working directory (including paths rejected by the file system), or storing or reading measurements.</exception>
+    /// <exception cref="UnauthorizedAccessException">The working directory or measurement files cannot be accessed due to insufficient permissions.</exception>
     /// <exception cref="InvalidOperationException">Another load test is already running.</exception>
     /// <exception cref="OperationCanceledException">The run is canceled.</exception>
     public static async Task<LoadTestResult> RunLoadAsync<TWorkerContext>(
@@ -95,6 +99,9 @@ public static class LoadTestRunner
 
         try
         {
+            LoadTestContext<TWorkerContext>.ValidateParams(workerContexts, warmupInSeconds, durationInSeconds,
+                scenarios, workingDirectory, null);
+
             ctx = new LoadTestContext<TWorkerContext>(workerContexts, warmupInSeconds, durationInSeconds,
                 scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken);
 
@@ -164,7 +171,8 @@ public static class LoadTestRunner
         }
         catch (Exception ex)
         {
-            DiagnosticLogger.Write(ex, GlobalState.PathToFolder ?? workingDirectory);
+            if (ctx != null)
+                DiagnosticLogger.Write(ex, GlobalState.PathToFolder ?? workingDirectory);
             throw;
         }
         finally
@@ -206,8 +214,10 @@ public static class LoadTestRunner
     /// </remarks>
     /// <exception cref="ArgumentNullException">A required array or scenario entry is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A worker count, scenario count, step count, or duration is outside its supported range.</exception>
-    /// <exception cref="ArgumentException">No scenarios are supplied, a step is shorter than five seconds, or the working directory is invalid.</exception>
+    /// <exception cref="ArgumentException">No scenarios are supplied, a step is shorter than five seconds, or the working directory is empty or whitespace, or path normalization rejects the argument.</exception>
     /// <exception cref="System.Data.DuplicateNameException">Scenario names are duplicated.</exception>
+    /// <exception cref="System.IO.IOException">An I/O error prevents preparing the working directory (including paths rejected by the file system), or storing or reading measurements.</exception>
+    /// <exception cref="UnauthorizedAccessException">The working directory or measurement files cannot be accessed due to insufficient permissions.</exception>
     /// <exception cref="InvalidOperationException">Another load test is already running.</exception>
     /// <exception cref="OperationCanceledException">The run is canceled.</exception>
     public static async Task<SteppedLoadTestResult> RunSteppedLoadAsync<TWorkerContext>(
@@ -227,6 +237,9 @@ public static class LoadTestRunner
 
         try
         {
+            LoadTestContext<TWorkerContext>.ValidateParams(workerContexts, warmupInSeconds, durationInSeconds,
+                scenarios, workingDirectory, stepCount);
+
             ctx = new LoadTestContext<TWorkerContext>(workerContexts, warmupInSeconds, durationInSeconds,
                 scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken);
 
@@ -311,7 +324,8 @@ public static class LoadTestRunner
         }
         catch (Exception ex)
         {
-            DiagnosticLogger.Write(ex, GlobalState.PathToFolder ?? workingDirectory);
+            if (ctx != null)
+                DiagnosticLogger.Write(ex, GlobalState.PathToFolder ?? workingDirectory);
             throw;
         }
         finally

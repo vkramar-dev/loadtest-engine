@@ -72,14 +72,45 @@ public class ApiValidationTests
                 consoleOutput: false, generateHtmlReport: false));
     }
 
-    [Fact]
-    public async Task More_than_100_scenarios_is_rejected()
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task More_than_100_scenarios_is_rejected_without_storage_side_effects(
+        bool stepped, bool existingDirectory)
     {
         TestScenario<int>[] scenarios = Enumerable.Range(0, 101)
             .Select(i => new TestScenario<int>("s" + i, 1, _ => Task.CompletedTask))
             .ToArray();
-        await IndependentSupport.RejectAndRelease<ArgumentOutOfRangeException>(() =>
-            LoadTestRunner.RunLoadAsync([0], 0, 1, scenarios, consoleOutput: false, generateHtmlReport: false));
+        var dir = IndependentSupport.Temp("scenario-count");
+        string workingDirectory = Path.Combine(dir.FullName, "work");
+        try
+        {
+            if (existingDirectory)
+                Directory.CreateDirectory(workingDirectory);
+
+            Task Run() => stepped
+                ? (Task)LoadTestRunner.RunSteppedLoadAsync([0, 1], 0, 10, 2, scenarios,
+                    workingDirectory, consoleOutput: false, generateHtmlReport: false)
+                : LoadTestRunner.RunLoadAsync([0, 1], 0, 10, scenarios,
+                    workingDirectory, consoleOutput: false, generateHtmlReport: false);
+
+            var error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(Run);
+            Assert.Equal("scenarios", error.ParamName);
+            Assert.Equal(existingDirectory, Directory.Exists(workingDirectory));
+            if (existingDirectory)
+                Assert.Empty(Directory.EnumerateFileSystemEntries(workingDirectory));
+
+            GlobalState.CaptureState();
+            GlobalState.ReleaseState();
+        }
+        catch
+        {
+            IndependentSupport.ReleaseIfStuck();
+            throw;
+        }
+        finally { dir.Delete(true); }
     }
 
     [Fact]

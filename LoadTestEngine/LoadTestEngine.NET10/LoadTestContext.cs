@@ -138,8 +138,6 @@ internal sealed class LoadTestContext<T>
 
     internal void InitializeAndStartApp(int? stepCount = null)
     {
-        ValidateParams(WorkerContexts, WarmupInSeconds, DurationInSeconds, Scenarios, WorkingDirectory, stepCount);
-
         WorkerCount = WorkerContexts.Length;
         GlobalState.SetPathToFolder(GetPathToFolder(WorkingDirectory));
 
@@ -169,7 +167,7 @@ internal sealed class LoadTestContext<T>
         ScenarioSchedule = new WeightedScenarioSchedule<T>(Scenarios);
     }
 
-    private void ValidateParams(
+    internal static void ValidateParams(
         T[] workerContexts,
         int warmupInSeconds,
         int durationInSeconds,
@@ -206,7 +204,7 @@ internal sealed class LoadTestContext<T>
                 "At least one scenario is required.",
                 nameof(scenarios));
 
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(scenarios.Length, 100, nameof(scenarios.Length));
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(scenarios.Length, 100, nameof(scenarios));
 
         for (int i = 0; i < scenarios.Length; ++i)
             ArgumentNullException.ThrowIfNull(scenarios[i], nameof(scenarios));
