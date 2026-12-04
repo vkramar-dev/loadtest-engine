@@ -238,6 +238,8 @@ internal sealed class LoadTestContext<T>
         File.Create(testFileName).Dispose();
         File.Delete(testFileName);
 
+        DiagnosticLogger.DeleteExpiredLogs(workingDirectory);
+
         return workingDirectory;
     }
 
