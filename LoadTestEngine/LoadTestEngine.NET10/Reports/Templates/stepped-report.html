@@ -192,7 +192,7 @@
     for(const row of rows){const tr=el('tr');row.forEach((v,i)=>{const td=el('td',v??'n/a',i===0?'left':'');tr.append(td);});body.append(tr);}
   }
   $('generated').textContent='Generated '+date(data.generatedAtUtc);
-  chip('Max workers',count(data.workers));chip('Steps',count(data.stepAmount));chip('Warm-up',sec(data.warmupSeconds));chip('Stepped duration',sec(data.durationSeconds));
+  chip('Max workers',count(data.workers));chip('Steps',count(data.stepCount));chip('Warm-up',sec(data.warmupSeconds));chip('Stepped duration',sec(data.durationSeconds));
   const measuredCount=steps.reduce((n,s)=>n+s.overall.count,0),failed=steps.reduce((n,s)=>n+s.overall.failed,0);
   const peak=steps.reduce((best,s)=>!best||s.overall.meanRps>best.overall.meanRps?s:best,null);
   const last=steps.at(-1);

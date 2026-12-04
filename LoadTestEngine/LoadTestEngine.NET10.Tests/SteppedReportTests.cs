@@ -41,6 +41,8 @@ public class SteppedReportTests
             string html = File.ReadAllText(Assert.Single(directory.GetFiles("*.html")).FullName);
             Assert.DoesNotContain("<script>scenario</script>", html);
             using var json = ReadData(html);
+            Assert.Equal(result.StepCount, json.RootElement.GetProperty("stepCount").GetInt32());
+            Assert.Contains("chip('Steps',count(data.stepCount))", html);
             var steps = json.RootElement.GetProperty("steps");
             Assert.Equal(result.Steps.Count, steps.GetArrayLength());
             for (int i = 0; i < result.Steps.Count; ++i)
