@@ -245,5 +245,33 @@ public class ApiValidationTests
         finally { dir.Delete(true); }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Invalid_arguments_are_rejected_before_capturing_global_state(bool stepped)
+    {
+        var dir = IndependentSupport.Temp("validation-order");
+        string workingDirectory = Path.Combine(dir.FullName, "work");
+        try
+        {
+            GlobalState.CaptureState();
+            try
+            {
+                Task Run(int duration) => stepped
+                    ? (Task)LoadTestRunner.RunSteppedLoadAsync([0, 1], 0, duration, 2, [Scenario()],
+                        workingDirectory, consoleOutput: false, generateHtmlReport: false)
+                    : LoadTestRunner.RunLoadAsync([0, 1], 0, duration, [Scenario()],
+                        workingDirectory, consoleOutput: false, generateHtmlReport: false);
+
+                var error = await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() => Run(0));
+                Assert.Equal("durationInSeconds", error.ParamName);
+                await Assert.ThrowsAsync<InvalidOperationException>(() => Run(10));
+                Assert.False(Directory.Exists(workingDirectory));
+            }
+            finally { GlobalState.ReleaseState(); }
+        }
+        finally { dir.Delete(true); }
+    }
+
     private static TestScenario<int> Scenario() => new("valid", 1, _ => Task.CompletedTask);
 }

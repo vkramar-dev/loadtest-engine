@@ -107,15 +107,15 @@ public static class LoadTestRunner
         bool validateMeasurementData = true,
         CancellationToken cancellationToken = default)
     {
+        LoadTestContext<TWorkerContext>.ValidateParams(workerContexts, warmupInSeconds, durationInSeconds,
+            scenarios, workingDirectory, null);
+
         GlobalState.CaptureState();
 
         LoadTestContext<TWorkerContext> ctx = null;
 
         try
         {
-            LoadTestContext<TWorkerContext>.ValidateParams(workerContexts, warmupInSeconds, durationInSeconds,
-                scenarios, workingDirectory, null);
-
             ctx = new LoadTestContext<TWorkerContext>(workerContexts, warmupInSeconds, durationInSeconds,
                 scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken,
                 validateMeasurementData);
@@ -262,15 +262,15 @@ public static class LoadTestRunner
         bool validateMeasurementData = true,
         CancellationToken cancellationToken = default)
     {
+        LoadTestContext<TWorkerContext>.ValidateParams(workerContexts, warmupInSeconds, durationInSeconds,
+            scenarios, workingDirectory, stepCount);
+
         GlobalState.CaptureState();
 
         LoadTestContext<TWorkerContext> ctx = null;
 
         try
         {
-            LoadTestContext<TWorkerContext>.ValidateParams(workerContexts, warmupInSeconds, durationInSeconds,
-                scenarios, workingDirectory, stepCount);
-
             ctx = new LoadTestContext<TWorkerContext>(workerContexts, warmupInSeconds, durationInSeconds,
                 scenarios, workingDirectory, consoleOutput, generateHtmlReport, cancellationToken,
                 validateMeasurementData);
