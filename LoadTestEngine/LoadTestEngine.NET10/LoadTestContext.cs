@@ -1,4 +1,4 @@
-﻿using LoadTestEngine.Metrics;
+using LoadTestEngine.Metrics;
 using LoadTestEngine.Notifications;
 using LoadTestEngine.Reports;
 using System.Collections.Concurrent;
@@ -537,11 +537,12 @@ internal sealed class LoadTestContext<T>
         if (pathToFolder == null)
             return;
 
-        // Collectors have been disposed and all background writes have finished.
-        // Cleanup failures must not discard an otherwise valid load test result.
+        List<Exception> errors = null;
+
         try
         {
-            foreach (string file in Directory.EnumerateFiles(pathToFolder, "load_test_*_*.bin"))
+            foreach (string file in Directory.EnumerateFiles(
+                pathToFolder, "load_test_*_*.bin"))
             {
                 try
                 {
@@ -549,13 +550,22 @@ internal sealed class LoadTestContext<T>
                 }
                 catch (Exception ex)
                 {
-                    DiagnosticLogger.Write(ex, pathToFolder);
+                    (errors ??= new()).Add(ex);
                 }
             }
         }
         catch (Exception ex)
         {
-            DiagnosticLogger.Write(ex, pathToFolder);
+            (errors ??= new()).Add(ex);
+        }
+
+        if (errors != null)
+        {
+            DiagnosticLogger.Write(
+                new AggregateException(
+                    "Temporary measurement files cleanup failed.",
+                    errors),
+                pathToFolder);
         }
     }
 

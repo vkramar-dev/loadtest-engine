@@ -58,31 +58,44 @@ internal static class DiagnosticLogger
 
     internal static void Write(Exception ex, string workingDirectory = null)
     {
-        string fallbackDirectory = DefaultDirectory;
-
-        foreach (string directory in new[] { workingDirectory, fallbackDirectory })
+        try
         {
-            if (string.IsNullOrWhiteSpace(directory))
-                continue;
-
-            try
-            {
-                Directory.CreateDirectory(directory);
-
-                string filename = FormattableString.Invariant(
-                    $"log_{DateTime.UtcNow:yyyyMMdd_HHmmss_fffffff}_{Guid.NewGuid():N}.txt");
-                string path = Path.Combine(directory, filename);
-                string content = $"Time (UTC): {DateTime.UtcNow:O}{Environment.NewLine}"
-                    + $"Process ID: {Environment.ProcessId}{Environment.NewLine}"
-                    + $"{Environment.NewLine}{ex}";
-
-                File.WriteAllText(path, content);
+            if (TryWrite(ex, workingDirectory))
                 return;
-            }
-            catch (Exception)
-            {
-                // Try the fallback directory if the requested directory is unavailable.
-            }
+
+            TryWrite(ex, DefaultDirectory);
+        }
+        catch (Exception)
+        {
+            // Diagnostic logging must never hide the original failure.
+        }
+    }
+
+    private static bool TryWrite(Exception ex, string directory)
+    {
+        if (string.IsNullOrWhiteSpace(directory))
+            return false;
+
+        try
+        {
+            Directory.CreateDirectory(directory);
+
+            string filename = FormattableString.Invariant(
+                $"log_{DateTime.UtcNow:yyyyMMdd_HHmmss_fffffff}_{Guid.NewGuid():N}.txt");
+
+            string path = Path.Combine(directory, filename);
+
+            string content = $"Time (UTC): {DateTime.UtcNow:O}{Environment.NewLine}"
+                + $"Process ID: {Environment.ProcessId}{Environment.NewLine}"
+                + $"{Environment.NewLine}{ex}";
+
+            File.WriteAllText(path, content);
+
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 }
