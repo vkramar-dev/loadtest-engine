@@ -57,6 +57,49 @@ public class MetricsCollectorTests
     }
 
     [Fact]
+    public void Reused_buffers_preserve_all_records_across_rotations()
+    {
+        using var run = new TestRun();
+        const int capacity = MetricsCollector.Capacity;
+        const int total = 3 * capacity + 17;
+
+        for (int i = 0; i < total; ++i)
+        {
+            var sample = new Measurement(1 + i % 3, run.Start + i, 1 + i % 101);
+            // The first buffer contains errors, but its next use contains only successes.
+            if (i < capacity || (i < 2 * capacity && i % 2 == 0))
+                run.Collector.AddMeasurementWithError(ref sample, "TestError");
+            else
+                run.Collector.AddMeasurement(ref sample);
+        }
+
+        run.Collector.Complete();
+        Assert.Equal((long)total, run.Collector.CompletedMeasurementCount);
+        string[] files = run.Collector.GetCompletedSegmentFiles();
+        Assert.Equal(4, files.Length);
+
+        int index = 0;
+        foreach (string file in files)
+        {
+            byte[] bytes = File.ReadAllBytes(file);
+            int expectedCount = Math.Min(capacity, total - index);
+            Assert.Equal(expectedCount * 24, bytes.Length);
+            var records = MemoryMarshal.Cast<byte, Measurement>(bytes.AsSpan());
+
+            foreach (var record in records)
+            {
+                int expectedResultType = index < capacity ||
+                    (index < 2 * capacity && index % 2 == 0) ? 1 : 0;
+                Assert.Equal((1 + index % 3, run.Start + index, 1L + index % 101, expectedResultType),
+                    (record.ScenarioId, record.StartAt, record.ElapsedTicks, record.ResultType));
+                ++index;
+            }
+        }
+
+        Assert.Equal(total, index);
+    }
+
+    [Fact]
     public void Atomic_progress_counters_exclude_tail_completions()
     {
         using var run = new TestRun();

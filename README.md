@@ -37,6 +37,12 @@ CPU-bound or synchronous blocking scenario handlers may occupy ThreadPool thread
 
 Worker counts displayed in results and reports represent the configured load, not observed concurrency. Actual concurrency may be lower without an explicit warning.
 
+### Linux native memory retention
+
+On Linux systems using glibc, repeated load test sessions in the same process may result in elevated resident memory (RSS) even after all measurement buffers have been freed. This is allocator retention rather than a detected memory leak. Reusing buffers within a session reduces allocation churn but does not guarantee that memory is returned to the operating system between sessions.
+
+For applications running many consecutive sessions, setting `MALLOC_MMAP_THRESHOLD_=131072` or `MALLOC_TRIM_THRESHOLD_=131072` in the process environment before startup may reduce retention. These settings affect the entire process; evaluate their impact on your workload. LoadTest Engine does not modify allocator settings.
+
 ## Current version
 
 **0.1.0-preview.1**

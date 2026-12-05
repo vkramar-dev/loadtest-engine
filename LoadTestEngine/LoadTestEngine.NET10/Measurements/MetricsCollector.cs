@@ -10,6 +10,8 @@ unsafe internal sealed class MetricsCollector : IDisposable
     internal const int Capacity = 100_000;
     internal static readonly AsyncLocal<MetricsCollector> Current = new();
     // Native buffers avoid allocating managed objects for individual measurements.
+    // Both buffers are retained for the collector lifetime. The spare buffer
+    // may still be owned by the pending disk writer until that task completes.
     Measurement* _activeBuffer = null;
     Measurement* _spareBuffer = null;
     volatile int _segmentCount = 0;
@@ -35,11 +37,11 @@ unsafe internal sealed class MetricsCollector : IDisposable
         _collectorNumber = collectorNumber;
         _pathToFolder = pathToFolder;
         
-        _activeBuffer = (Measurement*)NativeMemory.AllocZeroed(
+        _activeBuffer = (Measurement*)NativeMemory.Alloc(
             (nuint)Capacity,
             (nuint)sizeof(Measurement));
 
-        _spareBuffer = (Measurement*)NativeMemory.AllocZeroed(
+        _spareBuffer = (Measurement*)NativeMemory.Alloc(
             (nuint)Capacity,
             (nuint)sizeof(Measurement));
     }
@@ -100,12 +102,6 @@ unsafe internal sealed class MetricsCollector : IDisposable
 
         _pendingSpill.GetAwaiter().GetResult();
 
-        // Switch immediately to the prepared spare buffer.
-        Measurement* oldAddress = _activeBuffer;
-        _activeBuffer = _spareBuffer;
-        _spareBuffer = null;
-        _index = 0;
-
         if (startAt != 0)
         {
             // An engine-side wait is not a scenario failure or latency sample.
@@ -115,36 +111,32 @@ unsafe internal sealed class MetricsCollector : IDisposable
             _maxBufferBlockingTicks = Math.Max(_maxBufferBlockingTicks, elapsedTicks);
         }
 
-        // The background writer owns the old buffer until the write finishes.
-        // Synchronous disk I/O runs on a dedicated long-running task.
+        // The previous spill has finished, so the spare buffer is safe to reuse.
+        // Schedule the full buffer for writing before switching pointers, so a
+        // scheduling failure does not discard the current full buffer.
+        Measurement* oldAddress = _activeBuffer;
         _pendingSpill = Task.Factory.StartNew(() =>
         {
             string backupFileName = Path.Combine(
-                                        _pathToFolder,
-                                        $"load_test_{_collectorNumber}_{_segmentCount}.bin");
-
+                _pathToFolder, $"load_test_{_collectorNumber}_{_segmentCount}.bin");
 
             ReadOnlySpan<byte> bytes = new(oldAddress, checked(Capacity * sizeof(Measurement)));
 
-            try
+            using (var handle = File.OpenHandle(
+                backupFileName, FileMode.Create, FileAccess.Write, FileShare.None))
             {
-                using var handle = File.OpenHandle(
-                    backupFileName, FileMode.Create, FileAccess.Write, FileShare.None);
                 RandomAccess.Write(handle, bytes, 0);
             }
-            finally
-            {
-                // The old unmanaged buffer must be released even if disk I/O fails.
-                NativeMemory.Free(oldAddress);
-            }
-
-            _spareBuffer = (Measurement*)NativeMemory.AllocZeroed(
-                                                                    (nuint)Capacity,
-                                                                    (nuint)sizeof(Measurement));
 
             ++_segmentCount;
-
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+        // Rotation runs under _lock. The writer owns oldAddress until the next
+        // wait on _pendingSpill. No clearing is needed: AddMeasurement copies
+        // the entire initialized Measurement, including ResultType.
+        _activeBuffer = _spareBuffer;
+        _spareBuffer = oldAddress;
+        _index = 0;
     }
 
     public void RecordScenarioCompletion(bool failed, bool withinMeasurementWindow)
@@ -242,8 +234,8 @@ unsafe internal sealed class MetricsCollector : IDisposable
             _completed = true;
         }
 
-        // A background spill still uses its old unmanaged buffer and can write
-        // _spareBuffer. It must finish before either pointer is freed.
+        // A background spill can still read the spare buffer. Wait for it to
+        // finish (including a faulted write) before freeing either buffer.
         SafeExecutor.Run(() => _pendingSpill.Wait());
 
         if (_activeBuffer != null)
