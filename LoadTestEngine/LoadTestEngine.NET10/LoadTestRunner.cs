@@ -184,6 +184,11 @@ public static class LoadTestRunner
 
             return result;
         }
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested
+            && ex.CancellationToken == cancellationToken)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             if (ctx != null)
@@ -352,6 +357,11 @@ public static class LoadTestRunner
             ctx.WriteResultIntoConsole(result);
             ctx.SaveReportResult(result);
             return result;
+        }
+        catch (OperationCanceledException ex) when (cancellationToken.IsCancellationRequested
+            && ex.CancellationToken == cancellationToken)
+        {
+            throw;
         }
         catch (Exception ex)
         {

@@ -30,21 +30,35 @@ public class LifecycleTests
         finally { directory.Delete(true); }
     }
 
-    [Fact(Timeout = 20_000)]
-    public async Task Cancellation_during_warmup_releases_the_engine()
+    [Theory(Timeout = 20_000)]
+    [InlineData(false, 10)]
+    [InlineData(true, 10)]
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    public async Task Cancellation_during_run_releases_the_engine_without_logging(bool stepped, int warmup)
     {
         var directory = IndependentSupport.Temp("cancel");
         using var cts = new CancellationTokenSource();
-        var running = LoadTestRunner.RunLoadAsync([0, 1], 10, 10,
-            [new TestScenario<int>("cancel", 1, _ => Task.Delay(30))],
-            directory.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token);
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var scenario = new TestScenario<int>("cancel", 1, _ =>
+        {
+            started.TrySetResult();
+            return Task.Delay(30);
+        });
+        Task running = stepped
+            ? LoadTestRunner.RunSteppedLoadAsync([0, 1], warmup, 10, 2, [scenario],
+                directory.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token)
+            : LoadTestRunner.RunLoadAsync([0, 1], warmup, 10, [scenario],
+                directory.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token);
         try
         {
-            await Task.Delay(200);
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
             cts.Cancel();
             Exception error = await Record.ExceptionAsync(() => running);
             
             Assert.IsAssignableFrom<OperationCanceledException>(error);
+            Assert.Empty(directory.EnumerateFiles("log_*.txt"));
+            IndependentSupport.AssertNoMeasurementFiles(directory.FullName);
             GlobalState.CaptureState();
             GlobalState.ReleaseState();
 
@@ -60,6 +74,8 @@ public class LifecycleTests
         }
         catch
         {
+            cts.Cancel();
+            await Record.ExceptionAsync(() => running);
             IndependentSupport.ReleaseIfStuck();
             throw;
         }

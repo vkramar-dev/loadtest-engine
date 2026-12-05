@@ -214,18 +214,25 @@ public class ApiValidationTests
                 consoleOutput: false, generateHtmlReport: false));
     }
 
-    [Fact]
-    public async Task Already_cancelled_token_does_not_stick_the_run_lock()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Already_cancelled_token_does_not_stick_the_run_lock(bool stepped)
     {
         var dir = IndependentSupport.Temp("precancel");
         using var cts = new CancellationTokenSource();
         cts.Cancel();
         try
         {
-            Exception error = await Record.ExceptionAsync(() =>
-                LoadTestRunner.RunLoadAsync([0], 0, 1, [Scenario()],
-                    dir.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token));
+            Task Run() => stepped
+                ? (Task)LoadTestRunner.RunSteppedLoadAsync([0, 1], 0, 10, 2, [Scenario()],
+                    dir.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token)
+                : LoadTestRunner.RunLoadAsync([0], 0, 1, [Scenario()],
+                    dir.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token);
+
+            Exception error = await Record.ExceptionAsync(Run);
             Assert.IsAssignableFrom<OperationCanceledException>(error);
+            Assert.Empty(dir.EnumerateFiles("log_*.txt"));
             GlobalState.CaptureState();
             GlobalState.ReleaseState();
             IndependentSupport.AssertNoMeasurementFiles(dir.FullName);
