@@ -5,6 +5,24 @@ namespace LoadTestEngine.Utilities;
 // Best-effort diagnostics for internal errors; never hides the original failure.
 internal static class DiagnosticLogger
 {
+    internal static string DefaultDirectory => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "LoadTest_Engine");
+
+    internal static void DeleteExpiredLogsForSession(string workingDirectory)
+    {
+        DeleteExpiredLogs(workingDirectory);
+
+        SafeExecutor.Run(() =>
+        {
+            string fallbackDirectory = Path.GetFullPath(DefaultDirectory);
+            if (!string.Equals(Path.TrimEndingDirectorySeparator(workingDirectory),
+                Path.TrimEndingDirectorySeparator(fallbackDirectory),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+                DeleteExpiredLogs(fallbackDirectory);
+        });
+    }
+
     internal static void DeleteExpiredLogs(string workingDirectory)
     {
         DateTime cutoff = DateTime.UtcNow.AddDays(-30);
@@ -40,9 +58,7 @@ internal static class DiagnosticLogger
 
     internal static void Write(Exception ex, string workingDirectory = null)
     {
-        string fallbackDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LoadTest_Engine");
+        string fallbackDirectory = DefaultDirectory;
 
         foreach (string directory in new[] { workingDirectory, fallbackDirectory })
         {

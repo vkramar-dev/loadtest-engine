@@ -226,10 +226,7 @@ internal sealed class LoadTestContext<T>
     private string GetPathToFolder(string workingDirectory)
     {
         if (workingDirectory == null)
-        {
-            workingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            workingDirectory = Path.Combine(workingDirectory, "LoadTest_Engine");
-        }
+            workingDirectory = DiagnosticLogger.DefaultDirectory;
 
         workingDirectory = Path.GetFullPath(workingDirectory);
         DirectoryInfo appDir = Directory.CreateDirectory(workingDirectory);
@@ -241,7 +238,7 @@ internal sealed class LoadTestContext<T>
         File.Create(testFileName).Dispose();
         File.Delete(testFileName);
 
-        DiagnosticLogger.DeleteExpiredLogs(workingDirectory);
+        DiagnosticLogger.DeleteExpiredLogsForSession(workingDirectory);
 
         return workingDirectory;
     }

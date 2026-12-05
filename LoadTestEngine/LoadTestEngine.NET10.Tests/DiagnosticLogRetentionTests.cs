@@ -51,6 +51,43 @@ public class DiagnosticLogRetentionTests
     }
 
     [Fact]
+    public async Task Runner_deletes_expired_logs_from_fallback_directory_at_startup()
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-log-fallback-");
+        string expired = null;
+        string recent = null;
+        try
+        {
+            string fallbackDirectory = DiagnosticLogger.DefaultDirectory;
+            Directory.CreateDirectory(fallbackDirectory);
+            DateTime now = DateTime.UtcNow;
+            expired = CreateLog(fallbackDirectory, now.AddDays(-31));
+            recent = CreateLog(fallbackDirectory, now.AddDays(-29));
+            bool expiredLogSeen = false;
+
+            var result = await LoadTestRunner.RunLoadAsync(1, 0, 1, _ =>
+            {
+                expiredLogSeen |= File.Exists(expired);
+                return Task.Delay(10);
+            }, workingDirectory: directory.FullName, consoleOutput: false,
+                generateHtmlReport: false);
+
+            Assert.True(result.OverallStatistics.TotalCount + result.CompletionTail.TotalCount > 0);
+            Assert.False(expiredLogSeen);
+            Assert.False(File.Exists(expired));
+            Assert.True(File.Exists(recent));
+        }
+        finally
+        {
+            if (expired != null)
+                File.Delete(expired);
+            if (recent != null)
+                File.Delete(recent);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
     public void Cleanup_of_missing_directory_does_not_throw()
     {
         DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-log-missing-");
