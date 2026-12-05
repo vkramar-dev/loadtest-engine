@@ -495,7 +495,7 @@ internal sealed class LoadTestContext<T>
         {
             string reportFileName = Path.Combine(
                 GlobalState.PathToFolder,
-                $"loadtest_report_{DateTime.UtcNow:yyyy-MM-dd_HH-mm-ss}_UTC.html");
+                FormattableString.Invariant($"loadtest_report_{DateTime.UtcNow:yyyy-MM-dd_HH-mm-ss}_UTC.html"));
 
             save(reportFileName);
         }

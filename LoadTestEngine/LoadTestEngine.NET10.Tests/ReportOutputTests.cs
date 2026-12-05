@@ -1,4 +1,5 @@
 using LoadTestEngine.Results;
+using System.Globalization;
 
 namespace LoadTestEngine.Tests;
 
@@ -28,6 +29,50 @@ public class ReportOutputTests
         }
         finally
         {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("th-TH", false)]
+    [InlineData("th-TH", true)]
+    [InlineData("ar-SA", false)]
+    [InlineData("ar-SA", true)]
+    [InlineData("fa-IR", false)]
+    [InlineData("fa-IR", true)]
+    public void Report_filename_uses_invariant_utc_date(string cultureName, bool stepped)
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-report-culture-");
+        CultureInfo previousCulture = CultureInfo.CurrentCulture;
+        GlobalState.CaptureState();
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            GlobalState.SetPathToFolder(directory.FullName);
+            var context = new LoadTestContext<int>([0], 0, 10,
+                [new TestScenario<int>("culture", 1, _ => Task.CompletedTask)],
+                directory.FullName, false, true, default);
+
+            DateTime before = DateTime.UtcNow;
+            if (stepped)
+                context.SaveReportResult(new SteppedLoadTestResult());
+            else
+                context.SaveReportResult(new LoadTestResult());
+            DateTime after = DateTime.UtcNow;
+
+            string name = Assert.Single(directory.GetFiles("*.html")).Name;
+            Assert.True(DateTime.TryParseExact(name,
+                "'loadtest_report_'yyyy-MM-dd_HH-mm-ss'_UTC.html'",
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+                out DateTime timestamp), $"Unexpected report filename: {name}");
+            // The filename has second precision, so allow truncation of the fractional second.
+            Assert.InRange(timestamp, before.AddSeconds(-1), after);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            GlobalState.ReleaseState();
             directory.Delete(recursive: true);
         }
     }
