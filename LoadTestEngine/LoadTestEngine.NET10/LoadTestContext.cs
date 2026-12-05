@@ -533,12 +533,17 @@ internal sealed class LoadTestContext<T>
 
     private static void DeleteTemporaryMeasurementFiles()
     {
+        const int MaxLoggedErrors = 10;
+
         string pathToFolder = GlobalState.PathToFolder;
         if (pathToFolder == null)
             return;
 
+        int failedFileCount = 0;
+        bool enumerationFailed = false;
         List<Exception> errors = null;
 
+        // Cleanup failures must not discard an otherwise valid load test result.
         try
         {
             foreach (string file in Directory.EnumerateFiles(
@@ -550,20 +555,29 @@ internal sealed class LoadTestContext<T>
                 }
                 catch (Exception ex)
                 {
-                    (errors ??= new()).Add(ex);
+                    ++failedFileCount;
+
+                    if ((errors ??= new()).Count < MaxLoggedErrors)
+                        errors.Add(ex);
                 }
             }
         }
         catch (Exception ex)
         {
-            (errors ??= new()).Add(ex);
+            enumerationFailed = true;
+
+            if ((errors ??= new()).Count < MaxLoggedErrors)
+                errors.Add(ex);
         }
 
         if (errors != null)
         {
             DiagnosticLogger.Write(
                 new AggregateException(
-                    "Temporary measurement files cleanup failed.",
+                    $"Temporary measurement files cleanup failed. " +
+                    $"Failed file deletions: {failedFileCount}. " +
+                    $"Directory enumeration failed: {enumerationFailed}. " +
+                    $"Logged exceptions: {errors.Count}.",
                     errors),
                 pathToFolder);
         }
