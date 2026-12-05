@@ -19,6 +19,9 @@
     <PackageProjectUrl>https://github.com/vkramar-dev/loadtest-engine</PackageProjectUrl>
     <RepositoryUrl>https://github.com/vkramar-dev/loadtest-engine</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <AssemblyVersion>0.1.0.0</AssemblyVersion>
     <FileVersion>0.1.0.0</FileVersion>
     <Description>LoadTest Engine is a lightweight, dependency-free load testing library for .NET.
@@ -31,6 +34,10 @@ Designed for developers who want to focus on testing their applications rather t
     <PackageIcon>loadtest-icon.png</PackageIcon>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <AllowUnsafeBlocks>True</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' == 'true'">
+    <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
 	<ItemGroup>
