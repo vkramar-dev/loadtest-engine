@@ -324,6 +324,10 @@ public static class LoadTestRunner
                         ct);
                 }
 
+                // A timer may wake early; never activate before the step boundary.
+                while (Stopwatch.GetTimestamp() < activationTimestamp)
+                    await Task.Delay(1);
+
                 while (!ct.IsCancellationRequested)
                 {
                     if (Stopwatch.GetTimestamp() >= measurementEndTimestamp)

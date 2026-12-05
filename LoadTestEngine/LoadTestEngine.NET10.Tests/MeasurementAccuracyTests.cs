@@ -388,6 +388,36 @@ public class MeasurementAccuracyTests
         finally { directory.Delete(true); }
     }
 
+    [Fact(Timeout = 30_000)]
+    public async Task Stepped_workers_do_not_contribute_calls_to_an_earlier_step()
+    {
+        const int workersPerStep = 32;
+        const string laterCall = "later-step-call";
+        var directory = IndependentSupport.Temp("stepped-activation");
+        var scenario = new TestScenario<int>("step", 1, async worker =>
+        {
+            if (worker < workersPerStep)
+                await MeasuredCall.RunAsync("first-step-call", () => Task.Delay(1));
+            else
+                await MeasuredCall.RunAsync(laterCall, () => Task.Delay(1));
+        });
+
+        try
+        {
+            var result = await LoadTestRunner.RunSteppedLoadAsync(
+                Enumerable.Range(0, workersPerStep * 2).ToArray(), 0, 10, 2, [scenario],
+                directory.FullName, consoleOutput: false, generateHtmlReport: false);
+
+            Assert.Equal(2, result.Steps.Count);
+            Assert.Equal(0L, result.Steps[0].MeasuredCalls
+                .Where(call => call.Name == laterCall).Sum(IndependentSupport.Accounted));
+            Assert.True(IndependentSupport.Accounted(Assert.Single(result.Steps[1].MeasuredCalls,
+                call => call.Name == laterCall)) > 0);
+            IndependentSupport.AssertNoMeasurementFiles(directory.FullName);
+        }
+        finally { directory.Delete(true); }
+    }
+
     private static long Count(LoadTestResult result, string exceptionType)
     {
         return result.OverallStatistics.Errors.Where(error => error.ExceptionType == exceptionType).Sum(error => error.Count)
