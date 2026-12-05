@@ -57,9 +57,9 @@ public class ExceptionTypeNameFormatterTests
         Assert.DoesNotContain(original, constant.ToString());
         Assert.DoesNotContain(original, stepped.ToString());
 
-        using var constantJson = ReadData(HtmlReportGenerator.Generate(constant));
+        using var constantJson = IndependentSupport.ReadReportJson(HtmlReportGenerator.Generate(constant));
         AssertErrors(constantJson.RootElement.GetProperty("errors"), expected);
-        using var steppedJson = ReadData(HtmlReportGenerator.Generate(stepped));
+        using var steppedJson = IndependentSupport.ReadReportJson(HtmlReportGenerator.Generate(stepped));
         AssertErrors(steppedJson.RootElement.GetProperty("steps")[0].GetProperty("errors"), expected);
         Assert.Equal(original, error.ExceptionType);
     }
@@ -72,17 +72,6 @@ public class ExceptionTypeNameFormatterTests
             Assert.Equal(expected, error.GetProperty("type").GetString());
             Assert.Equal(2L, error.GetProperty("count").GetInt64());
         }
-    }
-
-    private static JsonDocument ReadData(string html)
-    {
-        const string openingTag = "<script type=\"application/json\" id=\"loadtest-data\">";
-        int start = html.IndexOf(openingTag, StringComparison.Ordinal);
-        Assert.True(start >= 0);
-        start += openingTag.Length;
-        int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
-        Assert.True(end > start);
-        return JsonDocument.Parse(html[start..end]);
     }
 }
 

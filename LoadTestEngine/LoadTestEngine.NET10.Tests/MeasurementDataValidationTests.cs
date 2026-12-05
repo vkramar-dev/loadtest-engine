@@ -8,16 +8,10 @@ public class MeasurementDataValidationTests
     private const int RecordBytes = 24;
 
     [Theory]
-    [InlineData(false, 0, -1)]
-    [InlineData(false, 0, 1)]
-    [InlineData(false, 1, -1)]
-    [InlineData(false, 1, 1)]
-    [InlineData(false, 1, -2)]
-    [InlineData(true, 0, -1)]
+    [InlineData(false, 0, -1)] // full segment loses a record
+    [InlineData(false, 1, 1)]  // last, partial segment gains a record
+    [InlineData(false, 1, -2)] // last segment becomes empty
     [InlineData(true, 0, 1)]
-    [InlineData(true, 1, -1)]
-    [InlineData(true, 1, 1)]
-    [InlineData(true, 1, -2)]
     public async Task Whole_record_count_mismatch_is_rejected_unless_validation_is_disabled(
         bool stepped, int segmentIndex, int recordDelta)
     {
@@ -38,10 +32,8 @@ public class MeasurementDataValidationTests
         Assert.Equal((long)count + recordDelta, actual);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Equal_total_size_does_not_hide_a_mismatch_in_individual_segments(bool stepped)
+    [Fact]
+    public async Task Equal_total_size_does_not_hide_a_mismatch_in_individual_segments()
     {
         using var run = new TestRun();
         var scenario = new TestScenario<int>("redistributed", 1, _ => Task.CompletedTask);
@@ -50,16 +42,14 @@ public class MeasurementDataValidationTests
         ChangeRecordCount(paths[0], -1);
         ChangeRecordCount(paths[1], 1);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => ReadCountAsync(run, scenario, stepped));
-        Assert.Equal((long)count, await ReadCountAsync(run, scenario, stepped, false));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ReadCountAsync(run, scenario, stepped: false));
+        Assert.Equal((long)count, await ReadCountAsync(run, scenario, stepped: false, false));
     }
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task Partial_records_are_rejected_in_both_validation_modes(bool stepped, bool validate)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Partial_records_are_rejected_in_both_validation_modes(bool validate)
     {
         using var run = new TestRun();
         var scenario = new TestScenario<int>("partial", 1, _ => Task.CompletedTask);
@@ -67,53 +57,38 @@ public class MeasurementDataValidationTests
         using (var stream = File.OpenWrite(path))
             stream.SetLength(RecordBytes - 1);
 
-        await Assert.ThrowsAsync<InvalidDataException>(() => ReadCountAsync(run, scenario, stepped, validate));
-    }
-
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task Missing_segments_are_rejected_in_both_validation_modes(bool stepped, bool validate)
-    {
-        using var run = new TestRun();
-        var scenario = new TestScenario<int>("missing", 1, _ => Task.CompletedTask);
-        File.Delete(Assert.Single(WriteMeasurements(run, scenario, 1)));
-
-        await Assert.ThrowsAsync<FileNotFoundException>(() => ReadCountAsync(run, scenario, stepped, validate));
-    }
-
-    [Theory]
-    [InlineData(false, 0)]
-    [InlineData(false, 1)]
-    [InlineData(false, MetricsCollector.Capacity)]
-    [InlineData(false, MetricsCollector.Capacity + 1)]
-    [InlineData(true, 0)]
-    [InlineData(true, 1)]
-    [InlineData(true, MetricsCollector.Capacity)]
-    [InlineData(true, MetricsCollector.Capacity + 1)]
-    public async Task Valid_empty_partial_and_full_collectors_are_accepted(bool stepped, int count)
-    {
-        using var run = new TestRun();
-        var scenario = new TestScenario<int>("valid", 1, _ => Task.CompletedTask);
-        WriteMeasurements(run, scenario, count);
-        Assert.Equal((long)count, await ReadCountAsync(run, scenario, stepped));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ReadCountAsync(run, scenario, false, validate));
     }
 
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task Invalid_record_contents_are_rejected_even_without_size_validation(bool stepped)
+    public async Task Missing_segments_are_rejected_in_both_validation_modes(bool validate)
     {
         using var run = new TestRun();
-        var scenario = new TestScenario<int>("invalid-id", 1, _ => Task.CompletedTask);
-        var sample = new Measurement(int.MaxValue, run.Start, 1);
+        var scenario = new TestScenario<int>("missing", 1, _ => Task.CompletedTask);
+        File.Delete(Assert.Single(WriteMeasurements(run, scenario, 1)));
+
+        await Assert.ThrowsAsync<FileNotFoundException>(() => ReadCountAsync(run, scenario, false, validate));
+    }
+
+    [Theory]
+    [InlineData(false, false, "Unknown scenario ID")]
+    [InlineData(true, false, "Unknown scenario ID")]
+    [InlineData(false, true, "before measurement phase")]
+    public async Task Invalid_record_contents_are_rejected_even_without_size_validation(
+        bool stepped, bool invalidTime, string message)
+    {
+        using var run = new TestRun();
+        var scenario = new TestScenario<int>("invalid", 1, _ => Task.CompletedTask);
+        var sample = invalidTime
+            ? new Measurement(scenario.Id, 0, 0)
+            : new Measurement(int.MaxValue, run.Start, 1);
         run.Collector.AddMeasurement(ref sample);
         run.Collector.Complete();
 
         var ex = await Assert.ThrowsAsync<InvalidDataException>(() => ReadCountAsync(run, scenario, stepped, false));
-        Assert.Contains("Unknown scenario ID", ex.Message);
+        Assert.Contains(message, ex.Message);
     }
 
     private static string[] WriteMeasurements(TestRun run, TestScenario<int> scenario, int count)

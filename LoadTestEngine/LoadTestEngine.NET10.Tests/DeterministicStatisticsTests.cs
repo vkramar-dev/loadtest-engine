@@ -5,45 +5,47 @@ namespace LoadTestEngine.Tests;
 
 public class DeterministicStatisticsTests
 {
-    [Fact]
-    public async Task Full_segment_and_the_following_sample_are_both_preserved()
+    [Theory]
+    [InlineData(false, 1)]
+    [InlineData(false, MetricsCollector.Capacity)]
+    [InlineData(false, MetricsCollector.Capacity + 1)]
+    [InlineData(false, 2 * MetricsCollector.Capacity)]
+    [InlineData(true, MetricsCollector.Capacity + 1)]
+    public async Task Segment_boundaries_preserve_every_sample(bool stepped, int count)
     {
         using var run = new TestRun();
         var scenario = new TestScenario<int>("capacity", 1, _ => Task.CompletedTask);
         const long elapsed = 5;
-        for (int i = 0; i < MetricsCollector.Capacity + 1; ++i)
+        for (int i = 0; i < count; ++i)
         {
             var sample = new Measurement(scenario.Id, run.Start + 10, elapsed);
             run.Collector.AddMeasurement(ref sample);
         }
 
-        var metrics = await run.ReadWindowAsync(2, scenario);
-        Assert.Equal(MetricsCollector.Capacity + 1L, metrics.Overall.TotalCount);
-        Assert.Equal(metrics.Overall.TotalCount, run.Collector.CompletedMeasurementCount);
-        Assert.Equal(0L, metrics.CompletionTail.TotalCount);
-        double expectedNs = elapsed * 1_000_000_000.0 / Stopwatch.Frequency;
-        Assert.NotNull(metrics.Overall.Latency.MeanNanoseconds);
-        Assert.True(Math.Abs(metrics.Overall.Latency.MeanNanoseconds.Value - expectedNs) < 0.001,
-            $"mean {metrics.Overall.Latency.MeanNanoseconds} ns, expected {expectedNs} ns");
-        Assert.Equal(metrics.Overall.TotalCount, metrics.Overall.Timeline.Sum(second => second.TotalCount));
-    }
-
-    [Fact]
-    public async Task Two_full_segments_preserve_every_sample()
-    {
-        using var run = new TestRun();
-        var scenario = new TestScenario<int>("capacity-two", 1, _ => Task.CompletedTask);
-        int count = MetricsCollector.Capacity * 2;
-        for (int i = 0; i < count; ++i)
+        run.Collector.Complete();
+        ExecutionStatistics overall;
+        CompletionTailStatistics tail;
+        if (stepped)
         {
-            var sample = new Measurement(scenario.Id, run.Start + 10, 7);
-            run.Collector.AddMeasurement(ref sample);
+            var steps = await MetricsProcessor.ProcessSteppedAsync([run.Collector], [scenario],
+                run.Start, run.Start + 10 * Stopwatch.Frequency, 10, 2, 2, DateTimeOffset.UtcNow, CancellationToken.None);
+            (overall, tail) = (steps[0].OverallStatistics, steps[0].CompletionTail);
+        }
+        else
+        {
+            var metrics = await run.ReadWindowAsync(2, scenario);
+            (overall, tail) = (metrics.Overall, metrics.CompletionTail);
         }
 
-        var metrics = await run.ReadWindowAsync(2, scenario);
-        Assert.Equal(count, metrics.Overall.TotalCount);
-        Assert.Equal(2, run.Collector.GetCompletedSegmentFiles().Length);
+        Assert.Equal(count, overall.TotalCount);
+        Assert.Equal(0L, tail.TotalCount);
         Assert.Equal((long)count, run.Collector.CompletedMeasurementCount);
+        Assert.Equal((count + MetricsCollector.Capacity - 1) / MetricsCollector.Capacity,
+            run.Collector.GetCompletedSegmentFiles().Length);
+        double expectedNs = elapsed * 1_000_000_000.0 / Stopwatch.Frequency;
+        Assert.True(Math.Abs(overall.Latency.MeanNanoseconds.Value - expectedNs) < 0.001,
+            $"mean {overall.Latency.MeanNanoseconds} ns, expected {expectedNs} ns");
+        Assert.Equal(overall.TotalCount, overall.Timeline.Sum(second => second.TotalCount));
     }
 
     [Fact]

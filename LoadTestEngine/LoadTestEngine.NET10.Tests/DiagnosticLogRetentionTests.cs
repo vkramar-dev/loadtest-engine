@@ -6,12 +6,16 @@ namespace LoadTestEngine.Tests;
 public class DiagnosticLogRetentionTests
 {
     [Fact]
-    public async Task Runner_deletes_only_expired_diagnostic_logs_at_startup()
+    public async Task Startup_deletes_only_expired_diagnostic_logs_from_working_and_fallback_directories()
     {
         DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-log-retention-");
+        string fallbackDirectory = DiagnosticLogger.DefaultDirectory;
+        Directory.CreateDirectory(fallbackDirectory);
+        DateTime now = DateTime.UtcNow;
+        string fallbackExpired = CreateLog(fallbackDirectory, now.AddDays(-31));
+        string fallbackRecent = CreateLog(fallbackDirectory, now.AddDays(-29));
         try
         {
-            DateTime now = DateTime.UtcNow;
             string expired = CreateLog(directory.FullName, now.AddDays(-31));
             string recent = CreateLog(directory.FullName, now.AddDays(-29));
             string unrelated = Path.Combine(directory.FullName, "log_custom.txt");
@@ -26,63 +30,25 @@ public class DiagnosticLogRetentionTests
 
             DirectoryInfo nested = directory.CreateSubdirectory("nested");
             string nestedLog = CreateLog(nested.FullName, now.AddDays(-60));
-            bool expiredLogSeen = false;
 
-            var result = await LoadTestRunner.RunLoadAsync(1, 0, 1, _ =>
+            // Checked while the session is still running: cleanup happens at startup.
+            await IndependentSupport.StartSessionAsync(directory.FullName, _ =>
             {
-                expiredLogSeen |= File.Exists(expired);
-                return Task.Delay(10);
-            }, workingDirectory: directory.FullName, consoleOutput: false,
-                generateHtmlReport: false);
+                Assert.False(File.Exists(expired));
+                Assert.False(File.Exists(fallbackExpired));
+            });
 
-            Assert.True(result.OverallStatistics.TotalCount + result.CompletionTail.TotalCount > 0);
-            Assert.False(expiredLogSeen);
-            Assert.False(File.Exists(expired));
             Assert.True(File.Exists(recent));
             Assert.True(File.Exists(unrelated));
             Assert.True(File.Exists(report));
             Assert.True(File.Exists(invalidName));
             Assert.True(File.Exists(nestedLog));
+            Assert.True(File.Exists(fallbackRecent));
         }
         finally
         {
-            directory.Delete(recursive: true);
-        }
-    }
-
-    [Fact]
-    public async Task Runner_deletes_expired_logs_from_fallback_directory_at_startup()
-    {
-        DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-log-fallback-");
-        string expired = null;
-        string recent = null;
-        try
-        {
-            string fallbackDirectory = DiagnosticLogger.DefaultDirectory;
-            Directory.CreateDirectory(fallbackDirectory);
-            DateTime now = DateTime.UtcNow;
-            expired = CreateLog(fallbackDirectory, now.AddDays(-31));
-            recent = CreateLog(fallbackDirectory, now.AddDays(-29));
-            bool expiredLogSeen = false;
-
-            var result = await LoadTestRunner.RunLoadAsync(1, 0, 1, _ =>
-            {
-                expiredLogSeen |= File.Exists(expired);
-                return Task.Delay(10);
-            }, workingDirectory: directory.FullName, consoleOutput: false,
-                generateHtmlReport: false);
-
-            Assert.True(result.OverallStatistics.TotalCount + result.CompletionTail.TotalCount > 0);
-            Assert.False(expiredLogSeen);
-            Assert.False(File.Exists(expired));
-            Assert.True(File.Exists(recent));
-        }
-        finally
-        {
-            if (expired != null)
-                File.Delete(expired);
-            if (recent != null)
-                File.Delete(recent);
+            File.Delete(fallbackExpired);
+            File.Delete(fallbackRecent);
             directory.Delete(recursive: true);
         }
     }

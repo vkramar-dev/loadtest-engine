@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Text.Json;
 using LoadTestEngine.Measurements;
 using LoadTestEngine.Reports;
 using LoadTestEngine.Results;
@@ -81,11 +80,7 @@ public class MetricsProcessorTests
         Assert.Contains("failing (completion tail): InvalidCastException (2)", console[errorsHeading..]);
 
         string html = HtmlReportGenerator.Generate(report);
-        const string marker = "<script type=\"application/json\" id=\"loadtest-data\">";
-        int markerIndex = html.IndexOf(marker, StringComparison.Ordinal);
-        Assert.True(markerIndex >= 0);
-        int from = markerIndex + marker.Length;
-        using var data = JsonDocument.Parse(html[from..html.IndexOf("</script>", from, StringComparison.Ordinal)]);
+        using var data = IndependentSupport.ReadReportJson(html);
         var json = data.RootElement;
         var overallJson = json.GetProperty("overall");
         Assert.Equal(3L, overallJson.GetProperty("count").GetInt64());
@@ -125,18 +120,5 @@ public class MetricsProcessorTests
         var metrics = await run.ReadWindowAsync(1, scenario);
         Assert.Equal(1L, metrics.Overall.SuccessCount);
         Assert.Equal(TimeSpan.Zero, Assert.Single(metrics.Overall.Latency.Top5Min).Duration);
-    }
-
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Corrupt_timestamp_and_unknown_id_still_fail_validation(bool invalidTime)
-    {
-        using var run = new TestRun();
-        var scenario = new TestScenario<int>("valid", 1, _ => Task.CompletedTask);
-        var sample = new Measurement(invalidTime ? scenario.Id : int.MaxValue, invalidTime ? 0 : run.Start, 0);
-        run.Collector.AddMeasurement(ref sample);
-        var ex = await Assert.ThrowsAsync<InvalidDataException>(() => run.ReadWindowAsync(1, scenario));
-        Assert.Contains(invalidTime ? "before measurement phase" : "Unknown scenario ID", ex.Message);
     }
 }

@@ -1,69 +1,108 @@
+using LoadTestEngine.Measurements;
+using LoadTestEngine.Metrics;
+using LoadTestEngine.Notifications;
 using LoadTestEngine.Reports;
-using LoadTestEngine.Results;
 using System.Text.Json;
 
 namespace LoadTestEngine.Tests;
 
 public class SteppedReportTests
 {
-    [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task Stepped_runner_respects_report_output_and_preserves_results(bool generateHtmlReport)
+    [Fact]
+    public void Stepped_report_maps_every_step_and_escapes_user_text()
     {
-        DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-stepped-report-");
+        const string scenario = "<script>scenario</script>";
+        const string call = "inner<&>";
+        static LoadTestStepResult Step(int number, int workers, long count, long tail, long calls) => new()
+        {
+            StepNumber = number,
+            WorkerCount = workers,
+            MeasurementDuration = TimeSpan.FromSeconds(5),
+            OverallStatistics = new ExecutionStatistics
+            {
+                TotalCount = count, SuccessCount = count,
+                Throughput = new ThroughputStatistics { Mean = count / 5d },
+                Timeline = [new SecondStatistics { Second = 1, SuccessCount = count - 1 },
+                    new SecondStatistics { Second = 2, SuccessCount = 1 }]
+            },
+            CompletionTail = new CompletionTailStatistics { TotalCount = tail, SuccessCount = tail },
+            Scenarios = [new ScenarioResult { Name = scenario, Weight = 4 }],
+            MeasuredCalls = [new MeasuredCallResult
+            {
+                Name = call,
+                Statistics = new ExecutionStatistics { TotalCount = calls, SuccessCount = calls }
+            }]
+        };
+        var result = new SteppedLoadTestResult
+        {
+            StepCount = 2, WorkerCount = 4,
+            Steps = [Step(1, 2, 10, 1, 7), Step(2, 4, 25, 3, 19)]
+        };
+
+        string html = HtmlReportGenerator.Generate(result);
+        Assert.DoesNotContain(scenario, html);
+        Assert.Contains("chip('Steps',count(data.stepCount))", html);
+        using var json = IndependentSupport.ReadReportJson(html);
+        Assert.Equal(2, json.RootElement.GetProperty("stepCount").GetInt32());
+        var steps = json.RootElement.GetProperty("steps");
+        Assert.Equal(2, steps.GetArrayLength());
+        for (int i = 0; i < 2; ++i)
+        {
+            var actual = result.Steps[i];
+            var item = steps[i];
+            Assert.Equal(actual.WorkerCount, item.GetProperty("workers").GetInt32());
+            Assert.Equal(5d, item.GetProperty("measurementSeconds").GetDouble());
+            Assert.Equal(actual.OverallStatistics.TotalCount, item.GetProperty("overall").GetProperty("count").GetInt64());
+            Assert.Equal(actual.OverallStatistics.Throughput.Mean, item.GetProperty("overall").GetProperty("meanRps").GetDouble());
+            Assert.Equal(actual.CompletionTail.TotalCount, item.GetProperty("tail").GetProperty("count").GetInt64());
+            Assert.Equal(scenario, item.GetProperty("scenarios")[0].GetProperty("name").GetString());
+            Assert.Equal(4, item.GetProperty("scenarios")[0].GetProperty("weight").GetInt32());
+            Assert.Equal(call, item.GetProperty("calls")[0].GetProperty("name").GetString());
+            Assert.Equal(actual.MeasuredCalls[0].Statistics.TotalCount,
+                item.GetProperty("calls")[0].GetProperty("stats").GetProperty("count").GetInt64());
+            Assert.Equal(actual.OverallStatistics.TotalCount,
+                item.GetProperty("timeline").EnumerateArray().Sum(p => p.GetProperty("count").GetInt64()));
+        }
+    }
+
+    [Fact]
+    public async Task Stepped_processing_progress_counts_every_record()
+    {
+        using var run = new TestRun();
+        var scenario = new TestScenario<int>("progress", 1, _ => Task.CompletedTask);
+        long second = Stopwatch.Frequency;
+        void Add(long start, long elapsed)
+        {
+            var sample = new Measurement(scenario.Id, run.Start + start, elapsed);
+            run.Collector.AddMeasurement(ref sample);
+        }
+
+        Add(0, 1);
+        Add(second, 1);
+        Add(2 * second, 1);
+        Add(6 * second, 1);         // second step
+        Add(9 * second, 2 * second); // completion tail of the second step
+        run.Collector.Complete();
+        long total = run.Collector.CompletedMeasurementCount;
+
         TextWriter previous = Console.Out;
-        using var captured = new StringWriter();
-        Console.SetOut(captured);
+        using var output = new StringWriter();
+        LoadTestStepResult[] steps;
+        Console.SetOut(output);
         try
         {
-            var scenario = new TestScenario<int>("<script>scenario</script>", 4,
-                async _ => await MeasuredCall.RunAsync("inner<&>", () => Task.Delay(5)));
-            var result = await LoadTestRunner.RunSteppedLoadAsync([0, 1], 0, 10, 2, [scenario],
-                workingDirectory: directory.FullName, consoleOutput: generateHtmlReport,
-                generateHtmlReport: generateHtmlReport);
-            Assert.Equal(2, result.Steps.Count);
-            Assert.All(result.Steps, step => Assert.Equal(TimeSpan.FromSeconds(5), step.MeasurementDuration));
-            Assert.All(result.Steps, step => Assert.True(step.OverallStatistics.TotalCount > 0));
-            if (!generateHtmlReport)
-            {
-                Assert.Empty(directory.GetFiles("*.html"));
-                Assert.Empty(captured.ToString());
-                return;
-            }
-
-            long measurements = result.Steps.Sum(step =>
-                step.OverallStatistics.TotalCount + step.CompletionTail.TotalCount +
-                step.MeasuredCalls.Sum(call => call.Statistics.TotalCount + call.CompletionTail.TotalCount));
-            Assert.Contains("[Processing ]", captured.ToString());
-            Assert.Contains($"{measurements:N0} / {measurements:N0} ({100.0:F2}%)", captured.ToString());
-
-            string html = File.ReadAllText(Assert.Single(directory.GetFiles("*.html")).FullName);
-            Assert.DoesNotContain("<script>scenario</script>", html);
-            using var json = ReadData(html);
-            Assert.Equal(result.StepCount, json.RootElement.GetProperty("stepCount").GetInt32());
-            Assert.Contains("chip('Steps',count(data.stepCount))", html);
-            var steps = json.RootElement.GetProperty("steps");
-            Assert.Equal(result.Steps.Count, steps.GetArrayLength());
-            for (int i = 0; i < result.Steps.Count; ++i)
-            {
-                var actual = result.Steps[i];
-                var item = steps[i];
-                Assert.Equal(actual.WorkerCount, item.GetProperty("workers").GetInt32());
-                Assert.Equal(actual.MeasurementDuration.TotalSeconds, item.GetProperty("measurementSeconds").GetDouble());
-                Assert.Equal(actual.OverallStatistics.TotalCount, item.GetProperty("overall").GetProperty("count").GetInt64());
-                Assert.Equal(actual.OverallStatistics.Throughput.Mean, item.GetProperty("overall").GetProperty("meanRps").GetDouble());
-                Assert.Equal(actual.CompletionTail.TotalCount, item.GetProperty("tail").GetProperty("count").GetInt64());
-                Assert.Equal(scenario.Name, item.GetProperty("scenarios")[0].GetProperty("name").GetString());
-                Assert.Equal(4, item.GetProperty("scenarios")[0].GetProperty("weight").GetInt32());
-                Assert.Equal("inner<&>", item.GetProperty("calls")[0].GetProperty("name").GetString());
-                Assert.Equal(actual.MeasuredCalls[0].Statistics.TotalCount,
-                    item.GetProperty("calls")[0].GetProperty("stats").GetProperty("count").GetInt64());
-                Assert.Equal(actual.OverallStatistics.TotalCount,
-                    item.GetProperty("timeline").EnumerateArray().Sum(p => p.GetProperty("count").GetInt64()));
-            }
+            var progress = new ConsoleStageProgress("Processing", total);
+            steps = await MetricsProcessor.ProcessSteppedAsync([run.Collector], [scenario], run.Start,
+                run.Start + 10 * second, 10, 2, 2, DateTimeOffset.UtcNow, CancellationToken.None, progress);
+            await progress.CompleteAsync();
         }
-        finally { Console.SetOut(previous); directory.Delete(recursive: true); }
+        finally { Console.SetOut(previous); }
+
+        Assert.Equal(5L, total);
+        Assert.Equal([3L, 1L], steps.Select(step => step.OverallStatistics.TotalCount).ToArray());
+        Assert.Equal([0L, 1L], steps.Select(step => step.CompletionTail.TotalCount).ToArray());
+        Assert.Contains("[Processing ]", output.ToString());
+        Assert.Contains($"{total:N0} / {total:N0} ({100.0:F2}%)", output.ToString());
     }
 
     [Fact]
@@ -85,7 +124,7 @@ public class SteppedReportTests
                 }
             }, new LoadTestStepResult { StepNumber = 2 }]
         };
-        using var json = ReadData(HtmlReportGenerator.Generate(result));
+        using var json = IndependentSupport.ReadReportJson(HtmlReportGenerator.Generate(result));
         var steps = json.RootElement.GetProperty("steps");
         var lastBucket = steps[0].GetProperty("timeline")[4];
         Assert.Equal(5d, lastBucket.GetProperty("to").GetDouble());
@@ -105,7 +144,7 @@ public class SteppedReportTests
                 MeasuredCalls = [new MeasuredCallResult { Name = "same", CompletionTail = new CompletionTailStatistics { Errors = [error] } }]
             }]
         };
-        using var json = ReadData(HtmlReportGenerator.Generate(result));
+        using var json = IndependentSupport.ReadReportJson(HtmlReportGenerator.Generate(result));
         var errors = json.RootElement.GetProperty("steps")[0].GetProperty("errors");
         Assert.Equal(2, errors.GetArrayLength());
         Assert.Equal("Scenario", errors[0].GetProperty("kind").GetString());
@@ -140,16 +179,5 @@ public class SteppedReportTests
             GlobalState.ReleaseState();
             directory.Delete(recursive: true);
         }
-    }
-
-    private static JsonDocument ReadData(string html)
-    {
-        const string openingTag = "<script type=\"application/json\" id=\"loadtest-data\">";
-        int start = html.IndexOf(openingTag, StringComparison.Ordinal);
-        Assert.True(start >= 0);
-        start += openingTag.Length;
-        int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
-        Assert.True(end > start);
-        return JsonDocument.Parse(html[start..end]);
     }
 }

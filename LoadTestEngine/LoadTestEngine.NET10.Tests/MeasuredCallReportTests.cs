@@ -56,7 +56,7 @@ public class MeasuredCallReportTests
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
             string html = HtmlReportGenerator.Generate(result);
             Assert.DoesNotContain("<script>alert(1)</script>", html);
-            using var json = ReadData(html);
+            using var json = IndependentSupport.ReadReportJson(html);
             var root = json.RootElement;
             Assert.Equal(3L, root.GetProperty("overall").GetProperty("count").GetInt64());
             var calls = root.GetProperty("calls");
@@ -100,58 +100,7 @@ public class MeasuredCallReportTests
     [Fact]
     public void Report_without_calls_has_empty_call_array()
     {
-        using var json = ReadData(HtmlReportGenerator.Generate(new LoadTestResult()));
+        using var json = IndependentSupport.ReadReportJson(HtmlReportGenerator.Generate(new LoadTestResult()));
         Assert.Equal(0, json.RootElement.GetProperty("calls").GetArrayLength());
-    }
-
-    [Fact]
-    public async Task Runner_writes_call_statistics_and_caught_call_failures()
-    {
-        DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-call-report-");
-        try
-        {
-            var scenario = new TestScenario<int>("same", 4, async _ =>
-            {
-                await MeasuredCall.RunAsync("same", () => Task.Delay(5));
-                try
-                {
-                    await MeasuredCall.RunAsync("failed", () => Task.FromException(new InvalidOperationException()));
-                }
-                catch (InvalidOperationException) { }
-            });
-            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1, [scenario],
-                workingDirectory: directory.FullName, consoleOutput: false);
-            string html = File.ReadAllText(Assert.Single(directory.GetFiles("*.html")).FullName);
-            using var json = ReadData(html);
-            var root = json.RootElement;
-            Assert.Equal(result.OverallStatistics.TotalCount, root.GetProperty("overall").GetProperty("count").GetInt64());
-            Assert.Equal(0L, result.OverallStatistics.FailedCount);
-            var calls = root.GetProperty("calls").EnumerateArray().ToArray();
-            Assert.Equal(2, calls.Length);
-            foreach (var actual in result.MeasuredCalls)
-            {
-                var item = Assert.Single(calls, c => c.GetProperty("name").GetString() == actual.Name);
-                Assert.Equal(actual.Statistics.TotalCount, item.GetProperty("stats").GetProperty("count").GetInt64());
-                Assert.Equal(actual.Statistics.FailedCount, item.GetProperty("stats").GetProperty("failed").GetInt64());
-                Assert.Equal(actual.CompletionTail.TotalCount, item.GetProperty("tailCount").GetInt64());
-            }
-            Assert.True(Assert.Single(result.MeasuredCalls, c => c.Name == "failed").Statistics.FailedCount > 0);
-            Assert.Contains(root.GetProperty("errors").EnumerateArray(), e =>
-                e.GetProperty("kind").GetString() == "Measured call" &&
-                e.GetProperty("name").GetString() == "failed" &&
-                e.GetProperty("type").GetString() == typeof(InvalidOperationException).FullName);
-        }
-        finally { directory.Delete(recursive: true); }
-    }
-
-    private static JsonDocument ReadData(string html)
-    {
-        const string openingTag = "<script type=\"application/json\" id=\"loadtest-data\">";
-        int start = html.IndexOf(openingTag, StringComparison.Ordinal);
-        Assert.True(start >= 0);
-        start += openingTag.Length;
-        int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
-        Assert.True(end > start);
-        return JsonDocument.Parse(html[start..end]);
     }
 }

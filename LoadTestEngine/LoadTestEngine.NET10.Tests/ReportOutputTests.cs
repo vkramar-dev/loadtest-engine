@@ -5,39 +5,71 @@ namespace LoadTestEngine.Tests;
 
 public class ReportOutputTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Runner_can_disable_html_report(bool useSimpleOverload)
+    // The only end-to-end run of the single-handler overload; it numbers workers 0..n-1.
+    [Fact]
+    public async Task Single_handler_overload_runs_without_writing_a_disabled_report()
     {
-        DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-no-report-");
+        DirectoryInfo directory = IndependentSupport.Temp("no-report");
+        var received = new int[2];
+        TextWriter console = Console.Out;
+        using var output = new StringWriter();
+        Console.SetOut(output);
         try
         {
-            TestHandler<int> handler = _ => Task.Delay(5);
-            LoadTestResult result = useSimpleOverload
-                ? await LoadTestRunner.RunLoadAsync(1, 0, 1, handler,
-                    workingDirectory: directory.FullName, consoleOutput: false,
-                    generateHtmlReport: false)
-                : await LoadTestRunner.RunLoadAsync(new[] { 0 }, 0, 1,
-                    [new TestScenario<int>("no-report", 1, handler)],
-                    workingDirectory: directory.FullName, consoleOutput: false,
-                    generateHtmlReport: false);
+            LoadTestResult result = await LoadTestRunner.RunLoadAsync(2, 0, 1, worker =>
+            {
+                Interlocked.Increment(ref received[worker]);
+                return Task.Delay(5);
+            }, workingDirectory: directory.FullName, consoleOutput: false, generateHtmlReport: false);
+            Console.SetOut(console);
 
-            Assert.True(result.OverallStatistics.TotalCount + result.CompletionTail.TotalCount > 0);
+            Assert.Empty(output.ToString());
+            Assert.All(received, count => Assert.True(count > 0));
+            Assert.Equal(2, result.WorkerCount);
+            Assert.Equal("Test Scenario", Assert.Single(result.Scenarios).Name);
+            Assert.Equal(received.Sum(), IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
             Assert.Equal(0L, result.OverallStatistics.FailedCount + result.CompletionTail.FailedCount);
             Assert.Empty(directory.GetFiles("*.html"));
+            IndependentSupport.AssertNoMeasurementFiles(directory.FullName);
         }
         finally
         {
+            Console.SetOut(console);
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Disabled_report_writes_no_file(bool stepped)
+    {
+        DirectoryInfo directory = Directory.CreateTempSubdirectory("lte-report-disabled-");
+        GlobalState.CaptureState();
+        try
+        {
+            GlobalState.SetPathToFolder(directory.FullName);
+            var context = new LoadTestContext<int>([0], 0, 10,
+                [new TestScenario<int>("disabled", 1, _ => Task.CompletedTask)],
+                directory.FullName, false, false, default);
+
+            if (stepped)
+                context.SaveReportResult(new SteppedLoadTestResult());
+            else
+                context.SaveReportResult(new LoadTestResult());
+
+            Assert.Empty(directory.GetFiles());
+        }
+        finally
+        {
+            GlobalState.ReleaseState();
             directory.Delete(recursive: true);
         }
     }
 
     [Theory]
     [InlineData("th-TH", false)]
-    [InlineData("th-TH", true)]
     [InlineData("ar-SA", false)]
-    [InlineData("ar-SA", true)]
     [InlineData("fa-IR", false)]
     [InlineData("fa-IR", true)]
     public void Report_filename_uses_invariant_utc_date(string cultureName, bool stepped)

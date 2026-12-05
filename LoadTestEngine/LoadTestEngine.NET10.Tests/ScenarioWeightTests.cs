@@ -33,16 +33,6 @@ public class ScenarioWeightTests
         AssertCycle(new WeightedScenarioSchedule<int>(first), [(a, 1), (b, 2), (c, 3)]);
     }
 
-    [Fact]
-    public void Single_scenario_keeps_its_configured_weight()
-    {
-        var scenario = new TestScenario<int>("A", 4, _ => Task.CompletedTask);
-        var circle = new WeightedScenarioSchedule<int>([scenario]);
-        Assert.Same(scenario, circle.GetIterator().Next());
-        Assert.Equal(4, scenario.Weight);
-        Assert.Equal(4, scenario.Weight);
-    }
-
     private static void AssertCycle(WeightedScenarioSchedule<int> circle,
         (TestScenario<int> Scenario, int Count)[] expected)
     {

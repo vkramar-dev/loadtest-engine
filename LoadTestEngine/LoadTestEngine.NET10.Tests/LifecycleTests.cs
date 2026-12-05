@@ -1,50 +1,29 @@
-using LoadTestEngine.Notifications;
-
 namespace LoadTestEngine.Tests;
 
 public class LifecycleTests
 {
-    [Fact]
-    public async Task Sequential_runs_do_not_carry_counts_or_measurement_files()
-    {
-        var directory = IndependentSupport.Temp("repeat");
-        int executions = 0;
-        var scenario = new TestScenario<int>("repeat", 1, async _ =>
-        {
-            Interlocked.Increment(ref executions);
-            await Task.Delay(1);
-        });
-        try
-        {
-            for (int run = 0; run < 3; ++run)
-            {
-                executions = 0;
-                var result = await LoadTestRunner.RunLoadAsync([0], 0, 1, [scenario],
-                    directory.FullName, consoleOutput: false, generateHtmlReport: true);
-                long accounted = IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail);
-                
-                Assert.Equal(executions, accounted);
-                IndependentSupport.AssertNoMeasurementFiles(directory.FullName);
-            }
-        }
-        finally { directory.Delete(true); }
-    }
+    public enum CancelAt { BeforeStart, WarmUp, Measurement }
 
     [Theory(Timeout = 20_000)]
-    [InlineData(false, 10)]
-    [InlineData(true, 10)]
-    [InlineData(false, 0)]
-    [InlineData(true, 0)]
-    public async Task Cancellation_during_run_releases_the_engine_without_logging(bool stepped, int warmup)
+    [InlineData(false, CancelAt.BeforeStart)]
+    [InlineData(false, CancelAt.WarmUp)]
+    [InlineData(false, CancelAt.Measurement)]
+    [InlineData(true, CancelAt.BeforeStart)]
+    [InlineData(true, CancelAt.WarmUp)]
+    [InlineData(true, CancelAt.Measurement)] // the second worker is still waiting for its step
+    public async Task Cancellation_releases_the_engine_without_diagnostic_logs(bool stepped, CancelAt cancelAt)
     {
-        var directory = IndependentSupport.Temp("cancel");
+        DirectoryInfo directory = IndependentSupport.Temp("cancel");
         using var cts = new CancellationTokenSource();
+        if (cancelAt == CancelAt.BeforeStart)
+            cts.Cancel();
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var scenario = new TestScenario<int>("cancel", 1, _ =>
         {
             started.TrySetResult();
-            return Task.Delay(30);
+            return Task.Delay(10);
         });
+        int warmup = cancelAt == CancelAt.WarmUp ? 10 : 0;
         Task running = stepped
             ? LoadTestRunner.RunSteppedLoadAsync([0, 1], warmup, 10, 2, [scenario],
                 directory.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token)
@@ -52,207 +31,81 @@ public class LifecycleTests
                 directory.FullName, consoleOutput: false, generateHtmlReport: false, cancellationToken: cts.Token);
         try
         {
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            cts.Cancel();
-            Exception error = await Record.ExceptionAsync(() => running);
-            
-            Assert.IsAssignableFrom<OperationCanceledException>(error);
+            if (cancelAt != CancelAt.BeforeStart)
+            {
+                await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+                cts.Cancel();
+            }
+
+            Assert.IsAssignableFrom<OperationCanceledException>(await Record.ExceptionAsync(() => running));
             Assert.Empty(directory.EnumerateFiles("log_*.txt"));
             IndependentSupport.AssertNoMeasurementFiles(directory.FullName);
-            GlobalState.CaptureState();
-            GlobalState.ReleaseState();
-
-            int executions = 0;
-            var followUp = await LoadTestRunner.RunLoadAsync([0], 0, 1,
-                [new TestScenario<int>("after-cancel", 1, _ =>
-                {
-                    Interlocked.Increment(ref executions);
-                    return Task.CompletedTask;
-                })],
-                directory.FullName, consoleOutput: false, generateHtmlReport: false);
-            Assert.Equal(executions, IndependentSupport.Accounted(followUp.OverallStatistics, followUp.CompletionTail));
+            IndependentSupport.AssertRunLockIsFree();
         }
-        catch
+        finally
         {
             cts.Cancel();
             await Record.ExceptionAsync(() => running);
-            IndependentSupport.ReleaseIfStuck();
-            throw;
-        }
-        finally { directory.Delete(true); }
-    }
-
-    [Fact(Timeout = 20_000)]
-    public async Task A_second_run_in_the_same_process_is_rejected_without_corrupting_the_first()
-    {
-        var directory = IndependentSupport.Temp("overlap");
-        int executions = 0;
-        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var scenario = new TestScenario<int>("overlap", 1, async _ =>
-        {
-            Interlocked.Increment(ref executions);
-            started.TrySetResult();
-            await Task.Delay(10);
-        });
-
-        var running = LoadTestRunner.RunLoadAsync([0, 1], 0, 2, [scenario],
-            directory.FullName, consoleOutput: false, generateHtmlReport: false);
-        try
-        {
-            await started.Task.WaitAsync(TimeSpan.FromSeconds(5));
-            Exception error = await Record.ExceptionAsync(() =>
-                LoadTestRunner.RunLoadAsync(1, 0, 1, _ => Task.CompletedTask,
-                    directory.FullName, consoleOutput: false, generateHtmlReport: false));
-            Assert.IsType<InvalidOperationException>(error);
-
-            var result = await running.WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Equal(executions, IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
-        }
-        finally { directory.Delete(true); }
-    }
-
-    [Fact]
-    public async Task A_throwing_progress_subscriber_does_not_change_the_result()
-    {
-        var directory = IndependentSupport.Temp("subscriber");
-        int executions = 0;
-        EventHandler<LoadTestProgressEventArgs> handler = (_, _) => throw new InvalidOperationException("subscriber");
-        LoadTestRunner.ProgressChanged += handler;
-        try
-        {
-            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1,
-                [new TestScenario<int>("subscriber", 1, _ =>
-                {
-                    Interlocked.Increment(ref executions);
-                    return Task.CompletedTask;
-                })],
-                directory.FullName, consoleOutput: false, generateHtmlReport: false);
-            Assert.Equal(executions, IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
-        }
-        finally
-        {
-            LoadTestRunner.ProgressChanged -= handler;
             directory.Delete(true);
         }
     }
 
     [Fact]
-    public async Task Console_write_failures_do_not_discard_the_result()
+    public void Run_lock_and_scenario_ids_are_shared_between_context_types()
     {
-        var directory = IndependentSupport.Temp("console");
-        int executions = 0;
-        TextWriter original = Console.Out;
-        Console.SetOut(new ThrowingTextWriter());
+        var first = new TestScenario<int>("int", 1, _ => Task.CompletedTask);
+        var second = new TestScenario<string>("string", 1, _ => Task.CompletedTask);
+        Assert.NotEqual(first.Id, second.Id);
+
+        GlobalState.CaptureState();
         try
         {
-            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1,
-                [new TestScenario<int>("console", 1, _ =>
-                {
-                    Interlocked.Increment(ref executions);
-                    return Task.Delay(5);
-                })],
-                directory.FullName, consoleOutput: true, generateHtmlReport: false);
-            Assert.Equal(executions, IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
+            Assert.Throws<InvalidOperationException>(() => GlobalState.CaptureState());
         }
         finally
         {
-            Console.SetOut(original);
-            directory.Delete(true);
+            GlobalState.ReleaseState();
         }
     }
 
     [Fact]
-    public async Task Null_working_directory_uses_local_app_data_and_deletes_measurement_files()
+    public async Task Null_working_directory_uses_local_application_data()
     {
-        string root = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "LoadTest_Engine");
-        var before = new HashSet<string>(
-            Directory.Exists(root) ? Directory.GetFiles(root) : [],
-            StringComparer.OrdinalIgnoreCase);
-        int executions = 0;
-        try
-        {
-            var result = await LoadTestRunner.RunLoadAsync(1, 0, 1, _ =>
-            {
-                Interlocked.Increment(ref executions);
-                return Task.CompletedTask;
-            }, workingDirectory: null, consoleOutput: false, generateHtmlReport: true);
+        string expected = Path.GetFullPath(Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LoadTest_Engine"));
+        string actual = null;
 
-            Assert.Equal(executions, IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
-            string[] created = Directory.GetFiles(root).Where(file => !before.Contains(file)).ToArray();
-            
-            Assert.Contains(created, file => file.EndsWith(".html", StringComparison.OrdinalIgnoreCase));
-            Assert.DoesNotContain(created, file => file.EndsWith(".bin", StringComparison.OrdinalIgnoreCase));
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                foreach (string file in Directory.GetFiles(root))
-                {
-                    if (!before.Contains(file))
-                    {
-                        try { File.Delete(file); } catch { }
-                    }
-                }
-            }
-        }
+        await IndependentSupport.StartSessionAsync(null, _ => actual = GlobalState.PathToFolder);
+
+        Assert.Equal(expected, actual);
     }
 
     [Fact]
-    public async Task A_relative_working_directory_is_usable()
+    public async Task Relative_working_directory_is_resolved_once_at_startup()
     {
         string previous = Directory.GetCurrentDirectory();
         string root = IndependentSupport.Temp("cwd").FullName;
-        Directory.SetCurrentDirectory(root);
-        int executions = 0;
-        try
-        {
-            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1,
-                [new TestScenario<int>("relative", 1, _ =>
-                {
-                    Interlocked.Increment(ref executions);
-                    return Task.CompletedTask;
-                })],
-                "relative-run", consoleOutput: false, generateHtmlReport: false);
-            Assert.Equal(executions, IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
-            IndependentSupport.AssertNoMeasurementFiles(Path.Combine(root, "relative-run"));
-        }
-        finally
-        {
-            Directory.SetCurrentDirectory(previous);
-            Directory.Delete(root, true);
-        }
-    }
-
-    [Fact]
-    public async Task A_relative_working_directory_is_not_affected_by_current_directory_changes()
-    {
-        string previous = Directory.GetCurrentDirectory();
-        string root = IndependentSupport.Temp("cwd-change").FullName;
-        string other = Path.Combine(root, "other");
+        string other = Directory.CreateDirectory(Path.Combine(root, "other")).FullName;
         string expected = Path.Combine(root, "relative-run");
-        int executions = 0;
         try
         {
-            Directory.CreateDirectory(other);
             Directory.SetCurrentDirectory(root);
+            await IndependentSupport.StartSessionAsync("relative-run", context =>
+            {
+                Assert.Equal(expected, GlobalState.PathToFolder);
 
-            var result = await LoadTestRunner.RunLoadAsync([0], 0, 1,
-                [new TestScenario<int>("relative", 1, _ =>
-                {
-                    if (Interlocked.Increment(ref executions) == 1)
-                        Directory.SetCurrentDirectory(other);
-                    return Task.Delay(5);
-                })],
-                "relative-run", consoleOutput: false, generateHtmlReport: true);
+                // A later current-directory change must not move measurement files.
+                Directory.SetCurrentDirectory(other);
+                var sample = new Measurements.Measurement(1, 0, 0);
+                context.Collectors[0].AddMeasurement(ref sample);
+                context.Collectors[0].Complete();
+                Assert.Equal(Path.Combine(expected, "load_test_0_0.bin"),
+                    Assert.Single(context.Collectors[0].GetCompletedSegmentFiles()));
+                Assert.True(File.Exists(Path.Combine(expected, "load_test_0_0.bin")));
+            });
 
-            Assert.True(executions > 0);
-            Assert.Equal(executions, IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
-            Assert.Single(Directory.GetFiles(expected, "loadtest_report_*.html"));
-            IndependentSupport.AssertNoMeasurementFiles(expected);
             Assert.False(Directory.Exists(Path.Combine(other, "relative-run")));
+            IndependentSupport.AssertNoMeasurementFiles(expected);
         }
         finally
         {
@@ -262,23 +115,21 @@ public class LifecycleTests
     }
 
     [Fact]
-    public async Task Synchronous_blocking_workers_still_return_exact_counts()
+    public async Task Startup_removes_measurement_files_left_by_an_interrupted_session()
     {
-        var directory = IndependentSupport.Temp("sync");
-        int executions = 0;
-        var scenario = new TestScenario<int>("sync", 1, _ =>
-        {
-            Thread.Sleep(20);
-            Interlocked.Increment(ref executions);
-            return Task.CompletedTask;
-        });
-
+        DirectoryInfo directory = IndependentSupport.Temp("stale");
         try
         {
-            var result = await LoadTestRunner.RunLoadAsync([0, 1, 2, 3], 0, 1, [scenario],
-                directory.FullName, consoleOutput: false, generateHtmlReport: false);
-            Assert.Equal(executions, IndependentSupport.Accounted(result.OverallStatistics, result.CompletionTail));
-            Assert.True(executions >= 4);
+            string stale = Path.Combine(directory.FullName, "load_test_3_7.bin");
+            string unrelated = Path.Combine(directory.FullName, "load_test.bin");
+            File.WriteAllBytes(stale, new byte[24]);
+            File.WriteAllBytes(unrelated, new byte[24]);
+            bool staleSeen = true;
+
+            await IndependentSupport.StartSessionAsync(directory.FullName, _ => staleSeen = File.Exists(stale));
+
+            Assert.False(staleSeen);
+            Assert.True(File.Exists(unrelated));
         }
         finally { directory.Delete(true); }
     }

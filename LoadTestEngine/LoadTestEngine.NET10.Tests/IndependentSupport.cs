@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 
 namespace LoadTestEngine.Tests
 {
@@ -21,42 +22,55 @@ namespace LoadTestEngine.Tests
             Assert.Empty(Directory.EnumerateFiles(directory, "load_test_*_*.bin"));
         }
 
-        internal static void Spin(TimeSpan duration)
-        {
-            long end = Stopwatch.GetTimestamp() +
-                (long)(duration.TotalSeconds * Stopwatch.Frequency);
-            while (Stopwatch.GetTimestamp() < end)
-            {
-            }
-        }
-
-        internal static void ReleaseIfStuck()
+        // Fails if a rejected or cancelled call left the process-wide run lock taken,
+        // and releases it so that one defect does not fail every later test.
+        internal static void AssertRunLockIsFree()
         {
             try
             {
-                GlobalState.ReleaseState();
-            }
-            catch
-            {
-                // Best-effort recovery so one leaked lock does not hide later defects.
-            }
-        }
-
-        internal static async Task RejectAndRelease<TException>(Func<Task> call)
-            where TException : Exception
-        {
-            try
-            {
-                await Assert.ThrowsAsync<TException>(call);
                 GlobalState.CaptureState();
-                GlobalState.ReleaseState();
             }
-            catch
+            catch (InvalidOperationException)
             {
-                ReleaseIfStuck();
+                GlobalState.ReleaseState();
                 throw;
             }
+            GlobalState.ReleaseState();
         }
+
+        // Prepares a session exactly like the runner (working directory, cleanup,
+        // collectors) without starting workers, then releases it.
+        internal static async Task StartSessionAsync(string workingDirectory, Action<LoadTestContext<int>> inspect = null)
+        {
+            GlobalState.CaptureState();
+            var context = new LoadTestContext<int>([0], 0, 1,
+                [new TestScenario<int>("startup", 1, _ => Task.CompletedTask)],
+                workingDirectory, false, false, default);
+            try
+            {
+                context.InitializeAndStartApp();
+                inspect?.Invoke(context);
+            }
+            finally
+            {
+                try { await context.CleanUp(); }
+                finally { GlobalState.ReleaseState(); }
+            }
+        }
+
+        // The JSON data block embedded in an HTML report.
+        internal static JsonDocument ReadReportJson(string html)
+        {
+            const string openingTag = "<script type=\"application/json\" id=\"loadtest-data\">";
+            int start = html.IndexOf(openingTag, StringComparison.Ordinal);
+            Assert.True(start >= 0);
+            start += openingTag.Length;
+            int end = html.IndexOf("</script>", start, StringComparison.Ordinal);
+            Assert.True(end > start);
+            return JsonDocument.Parse(html[start..end]);
+        }
+
+        internal static JsonDocument ReadReportData(string path) => ReadReportJson(File.ReadAllText(path));
     }
 
     internal sealed class ThrowingTextWriter : TextWriter
