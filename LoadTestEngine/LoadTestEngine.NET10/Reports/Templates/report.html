@@ -136,6 +136,7 @@
         return ns > 0 && ms.toFixed(3) === '0.000' ? '< 0.001 ms' : ms.toFixed(3)+' ms';
       }
       const sec = value => nf2.format(num(value))+' s';
+      const date = v => v ? new Date(v).toISOString().replace('T',' ').replace('Z',' UTC') : 'n/a';
       const bytes = value => value == null ? '—' : nf2.format(num(value)/1073741824)+' GiB';
       function make(tag, text, className) {const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text);if(className)el.className=className;return el;}
       function pair(dl, key, value) {dl.append(make('dt',key), make('dd',value));}
@@ -143,7 +144,7 @@
       function kpi(label,value,note) {const el=make('article',undefined,'kpi');el.append(make('div',label,'kpi-label'),make('div',value,'kpi-number'),make('div',note,'kpi-note'));$('kpis').append(el);}
       const stats = data.overall || {};
       const lat = stats.latency || {};
-      $('generated').textContent='Generated '+new Date(data.generatedAtUtc).toLocaleString();
+      $('generated').textContent='Generated '+date(data.generatedAtUtc);
       if ((data.warnings||[]).length) { $('status').classList.add('warn');$('status').lastChild.textContent=' Completed with warnings'; }
       const calls=data.calls || [];
       chip('Workers', nfmt(data.workers)); chip('Scenarios', nfmt(data.scenarios.length)); if(calls.length)chip('Measured calls',nfmt(calls.length)); chip('Warmup',sec(data.warmupSeconds)); chip('Measurement',sec(data.durationSeconds));
@@ -172,7 +173,7 @@
         indexes.forEach(i=>{const s=items[i],st=s.stats,tr=make('tr'),key=prefix+i,isCall=kind==='calls';
           if(selected===key)tr.className='selected';cell(tr,s.name);if(!isCall)cell(tr,nfmt(s.weight));
           cell(tr,nfmt(st.count));cell(tr,nfmt(st.failed),st.failed?'negative':'');
-          if(isCall)cell(tr,st.count?nf2.format(num(st.failureRate))+'%':'n/a');
+          if(isCall)cell(tr,nf2.format(st.count?num(st.failureRate):0)+'%');
           cell(tr,nf2.format(num(st.meanRps)));cell(tr,formatLatency(st.latency.meanNs));
           if(isCall){cell(tr,formatLatency(st.latency.p50Ns));cell(tr,formatLatency(st.latency.p90Ns));}
           cell(tr,formatLatency(st.latency.p95Ns));cell(tr,formatLatency(st.latency.p99Ns));
@@ -187,7 +188,7 @@
       populateTable('fastest',data.topFast,[s=>s.scenario,s=>formatLatency(s.durationNs),s=>sec(s.startedSeconds),s=>s.success?'Success':'Failure'],'No recorded samples');
       populateTable('slowest',data.topSlow,[s=>s.scenario,s=>formatLatency(s.durationNs),s=>sec(s.startedSeconds),s=>s.success?'Success':'Failure'],'No recorded samples');
       if ((data.errors||[]).length){$('errors-section').hidden=false;populateTable('errors-table',data.errors,[e=>e.name,e=>e.kind,e=>e.phase,e=>e.type,e=>nfmt(e.count),e=>sec(e.firstSeconds),e=>sec(e.lastSeconds)],'No errors');}
-      const run=$('run-details');pair(run,'Measurement started',new Date(data.startedAtUtc).toLocaleString());pair(run,'Workers',nfmt(data.workers));pair(run,'Scenarios',nfmt(data.scenarios.length));pair(run,'Measured calls',nfmt(calls.length));pair(run,'Warmup',sec(data.warmupSeconds));pair(run,'Measurement',sec(data.durationSeconds));pair(run,'Total elapsed',sec(data.elapsedSeconds));pair(run,'Metrics processing',sec(data.processingSeconds));
+      const run=$('run-details');pair(run,'Measurement started',date(data.startedAtUtc));pair(run,'Workers',nfmt(data.workers));pair(run,'Scenarios',nfmt(data.scenarios.length));pair(run,'Measured calls',nfmt(calls.length));pair(run,'Warmup',sec(data.warmupSeconds));pair(run,'Measurement',sec(data.durationSeconds));pair(run,'Total elapsed',sec(data.elapsedSeconds));pair(run,'Metrics processing',sec(data.processingSeconds));
       const env=data.environment||{}, details=$('env-details');if(env.os)pair(details,'Operating system',env.os+' ('+(env.osArchitecture||'')+')');if(env.runtime)pair(details,'.NET runtime',env.runtime);if(env.cpu)pair(details,'CPU',env.cpu);if(env.logicalProcessors)pair(details,'Logical CPUs',nfmt(env.logicalProcessors));if(env.gcMode)pair(details,'GC mode',env.gcMode);if(env.availableRamBytes!=null)pair(details,'Available RAM at start',bytes(env.availableRamBytes));if(env.totalRamBytes!=null)pair(details,'Total RAM',bytes(env.totalRamBytes));if(env.availableDiskBytes!=null)pair(details,'Available storage at start',bytes(env.availableDiskBytes));if(env.fileSystem)pair(details,'File system',env.fileSystem);
       const dg=data.diagnostics||{};if(dg.gcCount||dg.gcDurationMs||dg.bufferWaits||dg.totalWaitMs||dg.longestWaitMs){$('diagnostics-section').hidden=false;const dl=$('diagnostics');if(dg.gcCount)pair(dl,'GC pauses',nfmt(dg.gcCount));if(dg.gcDurationMs)pair(dl,'GC pause time',Number(dg.gcDurationMs).toFixed(3)+' ms');if(dg.bufferWaits)pair(dl,'Storage buffer waits',nfmt(dg.bufferWaits));if(dg.totalWaitMs)pair(dl,'Total wait time',nf2.format(dg.totalWaitMs)+' ms');if(dg.longestWaitMs)pair(dl,'Longest wait',nf2.format(dg.longestWaitMs)+' ms');}
       $('tail-description').textContent=data.excludedCompletions ? 'Excluded '+nfmt(data.excludedCompletions)+' operation(s) completed after the measurement window ended.' : '';
@@ -242,7 +243,7 @@
               d+='M'+point+' ';
               if(latency&&previous>=0)gaps+='M'+X(previous).toFixed(2)+','+Y(items[previous][s.key]).toFixed(2)+' L'+point+' ';
             }
-            previous=i;if(latency)points.push([X(i),Y(value)]);
+            previous=i;if(latency||items.length===1)points.push([X(i),Y(value)]);
           });
           if(gaps)svg.append(svgEl('path',{d:gaps,fill:'none',stroke:s.color,'stroke-width':1.6,'stroke-dasharray':'4 5',opacity:.65,class:'missing-intervals'}));
           svg.append(svgEl('path',{d,fill:'none',stroke:s.color,'stroke-width':2.3,'stroke-linejoin':'round','stroke-linecap':'round'}));

@@ -176,7 +176,7 @@
   const count = v => v == null ? 'n/a' : nf.format(v);
   const ms = ns => ns == null ? null : ns/1e6;
   const latency = ns => ns == null ? 'n/a' : ns > 0 && (ns/1e6).toFixed(3)==='0.000' ? '< 0.001' : fmt(ns/1e6,3);
-  const rate = st => st && st.count>0 ? st.failureRate : null;
+  const rate = st => st && st.count>0 ? st.failureRate : 0;
   const sec = v => fmt(v)+' s';
   const gib = v => v == null ? 'n/a' : fmt(v/1073741824)+' GiB';
   const date = v => v ? new Date(v).toISOString().replace('T',' ').replace('Z',' UTC') : 'n/a';
@@ -197,7 +197,7 @@
   const last=steps.at(-1);
   kpi('Measured executions',count(measuredCount),'All scenarios · across steps');
   kpi('Best step mean RPS',peak?fmt(peak.overall.meanRps):'n/a',peak?'Step '+peak.number+' · '+count(peak.workers)+' workers':'No steps');
-  kpi('Failure rate',measuredCount?fmt(failed/measuredCount*100)+'%':'n/a',count(failed)+' failed scenarios');
+  kpi('Failure rate',fmt(measuredCount?failed/measuredCount*100:0)+'%',count(failed)+' failed scenarios');
   kpi('Final step P95',last?.overall.latency.p95Ns!=null?latency(last.overall.latency.p95Ns)+' ms':'n/a',last?count(last.workers)+' workers':'No steps');
   if(data.warnings.length){$('warningsection').hidden=false;$('status').classList.add('warn');$('status').lastChild.textContent='Completed with warnings';for(const w of data.warnings){const p=el('p');p.append(el('span','['+w.code+'] ','tag'),document.createTextNode(w.message));$('warnings').append(p);}}
   for(const s of steps){const block=el('div',null,'phase-step'),track=el('div',null,'phase-track');const duration=s.measurementSeconds;block.style.flex=String(duration||1);block.append(el('small','S'+s.number+' · '+count(s.workers)+' workers'));const part=el('div',null,'measurement');part.style.flex='1';part.title='Step '+s.number+' · Measurement · '+sec(duration);track.append(part);block.append(track);$('profile').append(block);}

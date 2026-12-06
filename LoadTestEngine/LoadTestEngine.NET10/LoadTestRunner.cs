@@ -18,7 +18,7 @@ public static class LoadTestRunner
     /// <param name="warmupInSeconds">Warm-up duration in seconds, from 0 to 3600. Warm-up executions are not recorded.</param>
     /// <param name="durationInSeconds">Measurement duration in seconds, from 1 to 86400.</param>
     /// <param name="scenario">Asynchronous handler receiving a zero-based worker identifier.</param>
-    /// <param name="workingDirectory">Dedicated directory for temporary measurements, reports, and diagnostic logs. If null, uses LoadTest_Engine under the local application data directory. Existing files matching load_test_*_*.bin are deleted at startup; do not store unrelated files with these names here.</param>
+    /// <param name="workingDirectory">Dedicated directory for temporary measurements, reports, and diagnostic logs. If null, uses loadtest_engine under the local application data directory. Existing files matching load_test_*_*.bin are deleted at startup; do not store unrelated files with these names here.</param>
     /// <param name="consoleOutput">Whether to write progress and results to the console.</param>
     /// <param name="generateHtmlReport">Whether to save a self-contained HTML report in the working directory. Report-writing failures are logged without discarding the calculated result.</param>
     /// <param name="validateMeasurementData">Whether to verify each persisted measurement segment has its expected byte length. If false, whole-record count mismatches are accepted and results may be inaccurate; structural and I/O checks still apply.</param>
@@ -67,7 +67,7 @@ public static class LoadTestRunner
     /// <param name="warmupInSeconds">Warm-up duration in seconds, from 0 to 3600. Warm-up executions are not recorded.</param>
     /// <param name="durationInSeconds">Measurement duration in seconds, from 1 to 86400.</param>
     /// <param name="scenarios">Between 1 and 100 non-null scenarios with unique names. Relative weights determine the repeated execution schedule of each worker.</param>
-    /// <param name="workingDirectory">Dedicated directory for temporary measurements, reports, and diagnostic logs. If null, uses LoadTest_Engine under the local application data directory. Existing files matching load_test_*_*.bin are deleted at startup; do not store unrelated files with these names here.</param>
+    /// <param name="workingDirectory">Dedicated directory for temporary measurements, reports, and diagnostic logs. If null, uses loadtest_engine under the local application data directory. Existing files matching load_test_*_*.bin are deleted at startup; do not store unrelated files with these names here.</param>
     /// <param name="consoleOutput">Whether to write progress and results to the console.</param>
     /// <param name="generateHtmlReport">Whether to save a self-contained HTML report in the working directory. Report-writing failures are logged without discarding the calculated result.</param>
     /// <param name="validateMeasurementData">Whether to verify each persisted measurement segment has its expected byte length. If false, whole-record count mismatches are accepted and results may be inaccurate; structural and I/O checks still apply.</param>
@@ -216,7 +216,7 @@ public static class LoadTestRunner
     /// <param name="durationInSeconds">Measurement duration in seconds, from 1 to 86400.</param>
     /// <param name="stepCount">Number of load steps, from 2 to 20, not exceeding the worker count. Each step must last at least five seconds.</param>
     /// <param name="scenarios">Between 1 and 100 non-null scenarios with unique names. Relative weights determine the repeated execution schedule of each worker.</param>
-    /// <param name="workingDirectory">Dedicated directory for temporary measurements, reports, and diagnostic logs. If null, uses LoadTest_Engine under the local application data directory. Existing files matching load_test_*_*.bin are deleted at startup; do not store unrelated files with these names here.</param>
+    /// <param name="workingDirectory">Dedicated directory for temporary measurements, reports, and diagnostic logs. If null, uses loadtest_engine under the local application data directory. Existing files matching load_test_*_*.bin are deleted at startup; do not store unrelated files with these names here.</param>
     /// <param name="consoleOutput">Whether to write progress and results to the console.</param>
     /// <param name="generateHtmlReport">Whether to save a self-contained HTML report in the working directory. Report-writing failures are logged without discarding the calculated result.</param>
     /// <param name="validateMeasurementData">Whether to verify each persisted measurement segment has its expected byte length. If false, whole-record count mismatches are accepted and results may be inaccurate; structural and I/O checks still apply.</param>

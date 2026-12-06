@@ -234,7 +234,7 @@ internal sealed class LoadTestContext<T>
         foreach (FileInfo file in appDir.GetFiles("load_test_*_*.bin"))
             file.Delete();
 
-        string testFileName = Path.Combine(workingDirectory, $"LoadTestEngine{Guid.NewGuid():N}.tmp");
+        string testFileName = Path.Combine(workingDirectory, $"loadtestengine{Guid.NewGuid():N}.tmp");
         File.Create(testFileName).Dispose();
         File.Delete(testFileName);
 
@@ -492,7 +492,7 @@ internal sealed class LoadTestContext<T>
         {
             string reportFileName = Path.Combine(
                 GlobalState.PathToFolder,
-                FormattableString.Invariant($"loadtest_report_{DateTime.UtcNow:yyyy-MM-dd_HH-mm-ss}_UTC.html"));
+                FormattableString.Invariant($"loadtest_report_{DateTime.UtcNow:yyyy-MM-dd_HH-mm-ss}_utc.html"));
 
             save(reportFileName);
         }

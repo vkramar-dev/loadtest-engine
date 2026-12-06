@@ -7,7 +7,7 @@ internal static class DiagnosticLogger
 {
     internal static string DefaultDirectory => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "LoadTest_Engine");
+        "loadtest_engine");
 
     internal static void DeleteExpiredLogsForSession(string workingDirectory)
     {

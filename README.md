@@ -155,7 +155,7 @@ The full output also includes additional percentiles, scenario and measured call
 | `validateMeasurementData` | `true` | Verifies the exact expected byte length of each measurement segment. |
 | `cancellationToken` | `default` | Requests cancellation of scheduling and processing. |
 
-The default working directory is `LoadTest_Engine` under `Environment.SpecialFolder.LocalApplicationData`. Use a dedicated directory: existing files matching `load_test_*_*.bin` are removed at startup. Temporary measurement files are also removed on a best-effort basis at the end of a run. HTML reports are retained; diagnostic logs older than 30 days are eligible for cleanup.
+The default working directory is `loadtest_engine` under `Environment.SpecialFolder.LocalApplicationData`. Use a dedicated directory: existing files matching `load_test_*_*.bin` are removed at startup. Temporary measurement files are also removed on a best-effort basis at the end of a run. HTML reports are retained; diagnostic logs older than 30 days are eligible for cleanup.
 
 Subscribe to `LoadTestRunner.ProgressChanged` for programmatic progress notifications, including when console output is disabled. Keep subscribers short and unsubscribe when they are no longer needed.
 
