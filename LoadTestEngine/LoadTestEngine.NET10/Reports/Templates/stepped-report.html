@@ -123,8 +123,7 @@
     .gc-toggle[hidden] {display:none}
     .gc-toggle input {accent-color:#ff8c90}
     .gc-band {fill:#ff8c90;opacity:.17;pointer-events:none}
-    .gc-marker {stroke:#ff8c90;stroke-width:1;stroke-dasharray:3 3;pointer-events:none}
-    .gc-hit {fill:#ff8c90;opacity:.85;cursor:help}
+    .gc-hit {fill:transparent;cursor:help}
     .gc-pagination {display:flex;align-items:center;gap:10px;padding:12px 16px;justify-content:flex-end;color:var(--muted);font-size:12px}
     .gc-pagination button {font:inherit;color:var(--fg);background:var(--panel2,#182634);border:1px solid var(--stroke);border-radius:5px;padding:5px 10px;cursor:pointer}
     .gc-pagination button:disabled {opacity:.4;cursor:default}
@@ -219,14 +218,13 @@
     function render(){const start=page*pageSize,end=Math.min(start+pageSize,gcPauses.length);body.replaceChildren();for(let i=start;i<end;i++){const p=gcPauses[i],tr=document.createElement('tr');for(const val of [i+1,gcSeconds(p.startMs),gcSeconds(p.endMs),gcMs(Math.max(0,p.endMs-p.startMs))]){const td=document.createElement('td');td.textContent=String(val);tr.append(td);}body.append(tr);}$('gc-page').textContent=(start+1)+'–'+end+' of '+gcPauses.length;$('gc-prev').disabled=page===0;$('gc-next').disabled=end===gcPauses.length;}
     $('gc-prev').addEventListener('click',()=>{page--;render();});$('gc-next').addEventListener('click',()=>{page++;render();});render();
   }
-  // Use the chart's actual time axis. Dense events at the same display pixel
-  // share a marker; individual timestamps remain in the paginated table.
+  // Draw each pause at its actual duration, including subpixel widths.
+  // Group nearby events only for the invisible tooltip hit areas.
   function gcLayer(svg,pauses,pos,left,right,top,bottom){
     const hits=[];if(!$('gc-toggle').checked)return hits;
-    const groups=new Map();for(const p of pauses){const x=Math.max(left,Math.min(right,pos(p.startMs/1000))),end=Math.max(x,Math.min(right,pos(p.endMs/1000))),key=Math.round(x);let g=groups.get(key);if(!g){g={x,end,count:0,details:[]};groups.set(key,g);}g.x=Math.min(g.x,x);g.end=Math.max(g.end,end);g.count++;if(g.details.length<5)g.details.push(p);}
+    const groups=new Map();for(const p of pauses){const x=Math.max(left,Math.min(right,pos(p.startMs/1000))),end=Math.max(x,Math.min(right,pos(p.endMs/1000))),key=Math.round(x);if(end>x)svg.append(svgEl('rect',{x,y:top,width:end-x,height:bottom-top,class:'gc-band'}));let g=groups.get(key);if(!g){g={x,end,count:0,details:[]};groups.set(key,g);}g.x=Math.min(g.x,x);g.end=Math.max(g.end,end);g.count++;if(g.details.length<5)g.details.push(p);}
     for(const g of groups.values()){
-      const x=g.x,end=g.end;
-      svg.append(svgEl('rect',{x,y:top,width:Math.max(1,end-x),height:bottom-top,class:'gc-band'}),svgEl('line',{x1:x,x2:x,y1:top,y2:bottom,class:'gc-marker'}));
+      const x=g.x;
       const hit=svgEl('rect',{x:Math.max(left,Math.min(right-7,x-3)),y:top,width:7,height:9,class:'gc-hit',tabindex:0});
       const title=g.details.map(p=>'GC pause: '+gcSeconds(p.startMs)+'–'+gcSeconds(p.endMs)+' s · '+gcMs(p.endMs-p.startMs)+' ms').join('\n')+(g.count>g.details.length?'\n'+g.count+' pauses at this position; see GC table.':'');
       hit.append(svgEl('title',{},title));hit.setAttribute('aria-label',title);hits.push(hit);
